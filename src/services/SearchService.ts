@@ -252,6 +252,264 @@ const calculateSimilarity = (str1: string, str2: string): number => {
     return Math.max(levenSim, wordSim);
 };
 
+const VENUE_STOP_WORDS = new Set([
+    'of', 'the', 'and', 'in', 'on', 'for', 'to', 'a', 'an', 'at', 'by', 'with',
+    'de', 'la', 'le', 'les', 'des', 'du', 'et', 'und', 'der', 'die', 'das', 'fur', 'di', 'del', 'della', 'e'
+]);
+
+const VENUE_ABBR_EXPANSIONS: Record<string, string> = {
+    natl: 'national',
+    intl: 'international',
+    mgmt: 'management',
+    mfg: 'manufacturing',
+    dept: 'department',
+    assn: 'association',
+    jpn: 'japanese',
+    jrnl: 'journal',
+    govt: 'government',
+    engl: 'english',
+    bldg: 'building',
+};
+
+const BOOK_LIKE_CROSSREF_TYPES = new Set([
+    'book', 'monograph', 'edited-book', 'reference-book', 'dissertation', 'report'
+]);
+
+const TRAILING_PUBLISHER_RE = /(?:,|\.\s+|\s*\()\s*(?:springer(?:\s+international\s+publishing|\s+nature|\s+verlag)?|elsevier(?:\s+bv)?|wiley(?:-blackwell)?|routledge|sage(?:\s+publications)?|cambridge\s+university\s+press|oxford\s+university\s+press|harvard\s+university\s+press|princeton\s+university\s+press|edward\s+elgar(?:\s+publishing)?|mcgraw[-\s]hill|pearson|academic\s+press|lexington\s+books?|university\s+press|palgrave(?:\s+macmillan)?|macmillan|taylor\s*(?:&|and)\s*francis|curran\s+associates|kluwer|ieee|acm)\b.*$/i;
+
+const foldVenueText = (s: string): string =>
+    (s || '')
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+const cleanExpectedVenue = (raw: string, stripTrailingPublisher: boolean): string => {
+    let cleaned = raw
+        .replace(/^\/\/\s*/, '')
+        .replace(/^(?:in\s*:\s*|In\s+)/i, '')
+        .replace(/^[^()]*?\(\s*(?:eds?\.?|editors?\.?|hrsg\.?|dir\.?|coord\.?|a\s+cura\s+di)\s*\)[,:\s]*/i, '')
+        .replace(/\s*\(\s*(?:pp?\.?|vol\.?|no\.?|ed\.?|\d+(?:st|nd|rd|th)?\s+ed\.?)\b[^)]*\).*$/i, '')
+        .replace(/\s*\(\s*[^():]{2,45}:\s*[^()]{2,70}\s*\).*$/, '')
+        .replace(/\b\d{1,5}\s*[-–]\s*\d{1,5}\b/g, '');
+
+    if (stripTrailingPublisher) {
+        const stripped = cleaned
+            .replace(TRAILING_PUBLISHER_RE, '')
+            .replace(/\bpublishing\b/gi, '')
+            .trim();
+        if (stripped.length >= 4 && stripped.split(/\s+/).length >= 2) {
+            cleaned = stripped;
+        }
+    }
+
+    return cleaned
+        .replace(/[:,.\s]+$/, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+};
+
+const ampToAnd = (s: string): string => s.replace(/&/g, ' and ').replace(/\s+/g, ' ').trim();
+
+const normVenueStr = (s: string): string =>
+    foldVenueText(ampToAnd(s).replace(/['’]/g, ''))
+        .replace(/\bthe\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+const venueContentTokens = (s: string): string[] => {
+    const tokens = foldVenueText(s.replace(/&/g, ' ').replace(/['’]/g, ''))
+        .split(/\s+/)
+        .filter(t => t.length > 0 && !VENUE_STOP_WORDS.has(t));
+    // Drop a trailing country tag (e.g., "U.S.A." in "Proc. Natl. Acad. Sci. U.S.A.")
+    if (tokens.length >= 4 && /^(?:usa|us|uk)$/.test(tokens[tokens.length - 1])) {
+        tokens.pop();
+    }
+    return tokens;
+};
+
+const expandVenueAbbrToken = (t: string): string => VENUE_ABBR_EXPANSIONS[t] || t;
+
+const tokensMatchAsAbbr = (aTokens: string[], bTokens: string[]): boolean => {
+    if (aTokens.length < 2 || aTokens.length !== bTokens.length) return false;
+    let substantialMatches = 0;
+    for (let i = 0; i < aTokens.length; i++) {
+        const ea = expandVenueAbbrToken(aTokens[i]);
+        const eb = expandVenueAbbrToken(bTokens[i]);
+        if (ea !== eb && !ea.startsWith(eb) && !eb.startsWith(ea)) return false;
+        if (Math.min(ea.length, eb.length) >= 3) substantialMatches++;
+    }
+    return substantialMatches >= 1 && substantialMatches >= Math.floor(aTokens.length / 2);
+};
+
+const venueAbbreviationMatch = (a: string, b: string): number => {
+    const tA = venueContentTokens(a);
+    const tB = venueContentTokens(b);
+    if (tA.length === 0 || tB.length === 0) return 0;
+
+    // 1-to-1 ordered prefix match (e.g., "J. Clean. Prod." vs "Journal of Cleaner Production")
+    if (tokensMatchAsAbbr(tA, tB)) return 92;
+
+    // Acronym match: single token >= 3 chars vs initials or parenthetical "(ACRONYM)"
+    const checkAcronym = (shortTokens: string[], longStr: string, longContent: string[]): boolean => {
+        if (shortTokens.length !== 1 || shortTokens[0].length < 3 || longContent.length < 2) return false;
+        const acr = shortTokens[0];
+        const parens = Array.from(longStr.matchAll(/\(([^)]+)\)/g), m => foldVenueText(m[1]).replace(/\s+/g, ''));
+        if (parens.some(p => p === acr)) return true;
+        const contentInitials = longContent.map(w => w[0]).join('');
+        if (contentInitials === acr) return true;
+        const allInitials = foldVenueText(ampToAnd(longStr)).split(/\s+/).filter(Boolean).map(w => w[0]).join('');
+        return allInitials === acr;
+    };
+    if (checkAcronym(tA, b, tB) || checkAcronym(tB, a, tA)) return 92;
+
+    return 0;
+};
+
+const stripProceedingsChrome = (s: string): string =>
+    normVenueStr(s.replace(/\([^)]*\)/g, ' '))
+        .replace(/^proceedings\s+(?:of\s+)?/i, '')
+        .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+export const scoreVenueSimilarity = (expectedRaw: string, candidateVenue: string): number => {
+    if (!expectedRaw || !candidateVenue) return 0;
+
+    const variants = [
+        cleanExpectedVenue(expectedRaw, false),
+        cleanExpectedVenue(expectedRaw, true),
+    ].filter((v, idx, arr) => v.length > 0 && arr.indexOf(v) === idx);
+
+    let best = 0;
+    const candAmp = ampToAnd(candidateVenue);
+    const candNorm = normVenueStr(candidateVenue);
+    const candNoChrome = stripProceedingsChrome(candidateVenue);
+
+    for (const exp of variants) {
+        best = Math.max(
+            best,
+            calculateSimilarity(exp, candidateVenue),
+            calculateSimilarity(ampToAnd(exp), candAmp),
+            venueAbbreviationMatch(exp, candidateVenue)
+        );
+
+        const expNorm = normVenueStr(exp);
+        if (expNorm && candNorm) {
+            if (expNorm === candNorm) {
+                best = 100;
+            } else if (expNorm.length >= 3 && candNorm.length >= 3 && (expNorm.includes(candNorm) || candNorm.includes(expNorm))) {
+                best = Math.max(best, 95);
+            }
+        }
+
+        const expNoChrome = stripProceedingsChrome(exp);
+        if (expNoChrome.split(' ').length >= 3 && candNoChrome.split(' ').length >= 3) {
+            if (expNoChrome === candNoChrome) {
+                best = Math.max(best, 95);
+            } else {
+                best = Math.max(best, calculateSimilarity(expNoChrome, candNoChrome));
+            }
+        }
+    }
+
+    return best;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getCrossrefVenues = (item: any): { primary: string; containers: string[]; all: string[] } => {
+    const containers: string[] = (Array.isArray(item?.['container-title']) ? item['container-title'] : [])
+        .map((t: unknown) => (typeof t === 'string' ? t.trim() : ''))
+        .filter(Boolean);
+    const shorts: string[] = (Array.isArray(item?.['short-container-title']) ? item['short-container-title'] : [])
+        .map((t: unknown) => (typeof t === 'string' ? t.trim() : ''))
+        .filter(Boolean);
+
+    const all = [...containers, ...shorts];
+    if (BOOK_LIKE_CROSSREF_TYPES.has(item?.type) && typeof item?.publisher === 'string' && item.publisher.trim()) {
+        all.push(item.publisher.trim());
+    }
+
+    return {
+        primary: containers[0] || '',
+        containers,
+        all: [...new Set(all)],
+    };
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const evaluateJournalMatch = (expectedJournal: string, item: any): { sim: number; matchedJournal: string } => {
+    const { primary, containers, all } = getCrossrefVenues(item);
+    if (all.length === 0) {
+        return { sim: 100, matchedJournal: primary };
+    }
+
+    let bestSim = 0;
+    let bestContainer = primary;
+    let bestContainerSim = -1;
+
+    for (const cand of all) {
+        const sim = scoreVenueSimilarity(expectedJournal, cand);
+        if (sim > bestSim) bestSim = sim;
+        if (containers.includes(cand) && sim > bestContainerSim) {
+            bestContainerSim = sim;
+            bestContainer = cand;
+        }
+    }
+
+    return {
+        sim: bestSim,
+        matchedJournal: bestContainerSim >= 70 ? bestContainer : primary,
+    };
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const queryContainsVenue = (validationQuery: string, item: any): { matched: boolean; matchedJournal: string } => {
+    const { primary, containers, all } = getCrossrefVenues(item);
+    if (all.length === 0) return { matched: true, matchedJournal: primary };
+
+    const nValidation = normalize(ampToAnd(validationQuery));
+    const qTokens = foldVenueText(validationQuery.replace(/&/g, ' ').replace(/['’]/g, ''))
+        .split(/\s+/)
+        .filter(t => t.length > 0 && !VENUE_STOP_WORDS.has(t));
+    const qSet = new Set(qTokens);
+
+    for (const venue of all) {
+        const journalWords = normalize(ampToAnd(venue)).split(/\s+/).filter(w => w.length >= 4);
+        const wordMatched = journalWords.length > 0
+            ? journalWords.some(word => nValidation.includes(word))
+            : qSet.has(foldVenueText(venue));
+
+        let abbrMatched = false;
+        if (!wordMatched) {
+            const cTokens = venueContentTokens(venue);
+            if (cTokens.length >= 2 && qTokens.length >= cTokens.length) {
+                for (let i = 0; i <= qTokens.length - cTokens.length; i++) {
+                    if (tokensMatchAsAbbr(qTokens.slice(i, i + cTokens.length), cTokens)) {
+                        abbrMatched = true;
+                        break;
+                    }
+                }
+            }
+            if (!abbrMatched && cTokens.length >= 3) {
+                const acr = cTokens.map(w => w[0]).join('');
+                if (acr.length >= 3 && qSet.has(acr)) abbrMatched = true;
+            }
+        }
+
+        if (wordMatched || abbrMatched) {
+            return {
+                matched: true,
+                matchedJournal: containers.includes(venue) ? venue : primary,
+            };
+        }
+    }
+
+    return { matched: false, matchedJournal: primary };
+};
+
 export const computeTitleSim = (expectedTitle: string, resultTitle: string): number => {
     if (!expectedTitle || !resultTitle) return 0;
     
@@ -475,7 +733,6 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                 const iTitle: string = item.title?.[0] || "";
                 const iYears = getAllYears(item);
                 const iPrimaryYear = getPrimaryYear(item);
-                const iJournal: string = item['container-title']?.[0] || "";
 
                 let titleScore = 0;
                 if (expected?.title) {
@@ -525,8 +782,8 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                 }
 
                 // Journal bonus
-                if (expected?.journal && iJournal) {
-                    const jSim = calculateSimilarity(expected.journal, iJournal);
+                if (expected?.journal) {
+                    const { sim: jSim } = evaluateJournalMatch(expected.journal, item);
                     combinedScore += Math.round(jSim * 0.2);
                 }
 
@@ -543,7 +800,7 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
             const resultAuthors = (item.author || []).map((a: any) => a.family).join(", ");
             const resultAllYears = getAllYears(item);
             const resultYear = (expected?.year && resultAllYears.includes(expected.year)) ? expected.year : getPrimaryYear(item);
-            const resultJournal = item['container-title']?.[0] || "";
+            let resultJournal = item['container-title']?.[0] || "";
 
             // ===== TITLE SIMILARITY CHECK =====
             let titleSim = 0;
@@ -663,27 +920,10 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
 
                 // ===== JOURNAL MATCHING (Batch Mode) — PREPRINT AWARE =====
                 if (expected.journal) {
-                    // Clean the expected journal: strip // prefix, publisher names, page ranges
-                    const publisherNames = /\b(springer|elsevier|wiley|routledge|sage|cambridge|oxford|harvard|princeton|edward\s+elgar|mcgraw.hill|pearson|academic\s+press|lexington\s+books?|university\s+press|palgrave|macmillan|taylor\s+&?\s*francis|ieee|acm)\b/gi;
-                    const cleanExpectedJournal = expected.journal
-                        .replace(/^\/\/\s*/, '')              // Remove // prefix (Chinese book chapter)
-                        .replace(/\.\s*$/, '')                 // Remove trailing dot
-                        .replace(publisherNames, '')           // Remove publisher names
-                        .replace(/publishing/gi, '')            // Remove "Publishing"
-                        .replace(/\b\d{1,5}\s*[-–]\s*\d{1,5}\b/g, '') // Remove page ranges
-                        .replace(/[:,]\s*$/, '')               // Remove trailing colon/comma
-                        .replace(/\s{2,}/g, ' ')               // Collapse spaces
-                        .trim();
+                    const { sim: bestVenueSim, matchedJournal } = evaluateJournalMatch(expected.journal, item);
+                    resultJournal = matchedJournal;
+                    journalSim = bestVenueSim;
 
-                    journalSim = calculateSimilarity(cleanExpectedJournal, resultJournal);
-
-                    // Containment check: if the shorter name is inside the longer one, it's a match
-                    // e.g., "Open Innovation" inside "Open innovation: Researching a new paradigm"
-                    const nExpJ = normalize(cleanExpectedJournal);
-                    const nResJ = normalize(resultJournal);
-                    if (journalSim < 90 && (nExpJ.includes(nResJ) || nResJ.includes(nExpJ))) {
-                        journalSim = 95;
-                    }
                     // Preprint-aware: if one is preprint and the other is a real journal, be lenient
                     if (journalSim < 50) {
                         const expectedIsPreprint = isPreprint(expected.journal);
@@ -857,11 +1097,10 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                 }
 
                 // ===== 3. JOURNAL from CrossRef — PREPRINT AWARE =====
-                if (resultJournal && resultJournal.length > 3) {
-                    const journalWords = normalize(resultJournal).split(/\s+/).filter(w => w.length >= 4);
-                    const journalInQuery = journalWords.some(word => nValidation.includes(word));
-
-                    if (journalInQuery) {
+                if (getCrossrefVenues(item).all.length > 0) {
+                    const venueMatch = queryContainsVenue(validationQuery, item);
+                    if (venueMatch.matched) {
+                        resultJournal = venueMatch.matchedJournal;
                         journalSim = 100;
                     } else if (isPreprint(resultJournal)) {
                         // CrossRef returned a preprint venue — the user might have the published version
@@ -871,7 +1110,7 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                         }
                     } else {
                         journalSim = 0;
-                        if (titleSim > 70) {
+                        if (titleSim > 70 && resultJournal.length > 3) {
                             issues.push(`Journal Mismatch: actual is "${resultJournal}"`);
                         }
                     }
@@ -1053,7 +1292,7 @@ const scoreCandidateResult = (titleSim: number, authorSim: number, resultYear: s
     }
 
     if (expectedJournal && resultJournal) {
-        const jSim = calculateSimilarity(expectedJournal, resultJournal);
+        const jSim = scoreVenueSimilarity(expectedJournal, resultJournal);
         score += Math.round(jSim * 0.3);
     }
 
@@ -1080,7 +1319,9 @@ const resolveByDOI = async (doi: string, expected?: ExpectedMetadata, query?: st
             || item.published?.['date-parts']?.[0]?.[0]?.toString()
             || item.issued?.['date-parts']?.[0]?.[0]?.toString()
             || '';
-        const resultJournal = item['container-title']?.[0] || '';
+        const resultJournal = expected?.journal
+            ? (evaluateJournalMatch(expected.journal, item).matchedJournal || item['container-title']?.[0] || '')
+            : (item['container-title']?.[0] || '');
 
         // Check for retraction
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1330,7 +1571,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         // If explicit [in Chinese] or Chinese university journal is cited, require strong journal or near-exact title+author match
         if ((domesticFlags.hasChineseMarkers || domesticFlags.isTypicalChineseUniversityJournal) && expectedJournal) {
             if (candidateJournal && candidateJournal.trim().length > 0) {
-                const jSim = calculateSimilarity(expectedJournal, candidateJournal);
+                const jSim = scoreVenueSimilarity(expectedJournal, candidateJournal);
                 if (jSim < 50 && (titleSim < 95 || authorSim < 90)) {
                     return true;
                 }
@@ -1341,7 +1582,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         // For GB/T 7714 references (e.g., [J]) with an explicit journal, reject candidates from a completely different venue
         // when the year also mismatches or the title is not an exact match
         if (domesticFlags.hasGBT7714Markers && expectedJournal && candidateJournal && candidateJournal.trim().length > 0) {
-            const jSim = calculateSimilarity(expectedJournal, candidateJournal);
+            const jSim = scoreVenueSimilarity(expectedJournal, candidateJournal);
             const yearMismatch = Boolean(expectedYear && candidateYear && expectedYear !== candidateYear);
             if (jSim < 45 && (yearMismatch || titleSim < 95 || authorSim < 85)) {
                 return true;
