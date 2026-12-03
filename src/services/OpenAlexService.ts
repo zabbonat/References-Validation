@@ -2,11 +2,47 @@
  * OpenAlex API Service & Cascading Fallback Client
  * Searches for works using the OpenAlex API (https://api.openalex.org/works)
  * Indexes 250M+ works including a large portion of CNKI / MAG non-DOI records.
- * No API key required; uses &mailto= parameter for the OpenAlex Polite Pool (100% CORS-friendly).
+ * Supports free OpenAlex API keys via &api_key= (OPENALEX_API_KEY), with &mailto= fallback when unconfigured.
  */
 
 import { cleanTitleForAPISearch } from '../utils/referenceHeuristics';
 import type { ServiceSearchOutcome } from './SourceStatus';
+
+export const OPENALEX_API_KEY_STORAGE_KEY = 'checkifexist_openalex_api_key';
+
+/**
+ * Resolve an optional OpenAlex API key without hardcoding secrets in the static client bundle.
+ * Priority: explicit argument > Node.js env (OPENALEX_API_KEY) >
+ * browser localStorage (user-supplied key) > Vite env (local self-hosting only).
+ */
+export const getOpenAlexApiKey = (explicitKey?: string): string | undefined => {
+    if (explicitKey?.trim()) return explicitKey.trim();
+
+    // Node.js runtime (MCP server, CLI/evaluation scripts)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nodeEnv = (globalThis as any)?.process?.env;
+    const envKey: string | undefined = nodeEnv?.OPENALEX_API_KEY;
+    if (envKey?.trim()) return envKey.trim();
+
+    // Browser runtime (optional user-configured key stored locally)
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const stored = localStorage.getItem(OPENALEX_API_KEY_STORAGE_KEY);
+            if (stored?.trim()) return stored.trim();
+        }
+    } catch {
+        // Ignore storage access errors
+    }
+
+    // Local Vite dev/self-hosted builds (never commit keys to public repos)
+    const viteKey: string | undefined = typeof import.meta !== 'undefined'
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ? (import.meta as any).env?.VITE_OPENALEX_API_KEY
+        : undefined;
+    if (viteKey?.trim()) return viteKey.trim();
+
+    return undefined;
+};
 
 // Obfuscated fallback pool so plain-text emails never appear in source control
 const OBFUSCATED_POLITE_POOL = [
@@ -22,7 +58,6 @@ let politePoolCursor = 0;
  * Reads from VITE_POLITE_EMAILS / VITE_OPENALEX_MAILTO in .env, or decodes the hidden pool at runtime.
  */
 export const getPoliteMailto = (): string => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rawEnv: string | undefined = typeof import.meta !== 'undefined'
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ? ((import.meta as any).env?.VITE_POLITE_EMAILS || (import.meta as any).env?.VITE_OPENALEX_MAILTO)
@@ -308,7 +343,8 @@ export const searchOpenAlexWithStatus = async (
     title: string,
     expectedYear?: string,
     expectedAuthors?: string,
-    userEmail: string = getPoliteMailto()
+    userEmail: string = getPoliteMailto(),
+    apiKey?: string
 ): Promise<ServiceSearchOutcome<OpenAlexResult>> => {
     const cleanedTitle = cleanTitleForAPISearch(title);
     const filterSafeTitle = sanitizeTitleForOpenAlexFilter(cleanedTitle);
@@ -318,7 +354,10 @@ export const searchOpenAlexWithStatus = async (
 
     const encodedFilterTitle = encodeURIComponent(filterSafeTitle);
     const encodedSearchTitle = encodeURIComponent(cleanedTitle);
-    const encodedMailto = encodeURIComponent(userEmail || OPENALEX_POLITE_MAILTO);
+    const resolvedApiKey = getOpenAlexApiKey(apiKey);
+    const authParam = resolvedApiKey
+        ? `api_key=${encodeURIComponent(resolvedApiKey)}`
+        : `mailto=${encodeURIComponent(userEmail || OPENALEX_POLITE_MAILTO)}`;
     const validYear = expectedYear && /^(19|20)\d{2}$/.test(expectedYear.trim()) ? expectedYear.trim() : undefined;
 
     const candidateWorks: OpenAlexWork[] = [];
@@ -332,7 +371,7 @@ export const searchOpenAlexWithStatus = async (
         const filterParam = validYear
             ? `title.search:${encodedFilterTitle},publication_year:${validYear}`
             : `title.search:${encodedFilterTitle}`;
-        const primaryUrl = `https://api.openalex.org/works?filter=${filterParam}&select=${OPENALEX_SELECT_FIELDS}&per_page=5&mailto=${encodedMailto}`;
+        const primaryUrl = `https://api.openalex.org/works?filter=${filterParam}&select=${OPENALEX_SELECT_FIELDS}&per_page=5&${authParam}`;
 
         const primaryResponse = await fetch(primaryUrl, {
             headers: { Accept: 'application/json' }
@@ -363,7 +402,7 @@ export const searchOpenAlexWithStatus = async (
         });
 
         if (!hasStrongPrimary) {
-            const fallbackUrl = `https://api.openalex.org/works?search=${encodedSearchTitle}&select=${OPENALEX_SELECT_FIELDS}&per_page=5&mailto=${encodedMailto}`;
+            const fallbackUrl = `https://api.openalex.org/works?search=${encodedSearchTitle}&select=${OPENALEX_SELECT_FIELDS}&per_page=5&${authParam}`;
             const fallbackResponse = await fetch(fallbackUrl, {
                 headers: { Accept: 'application/json' }
             });
@@ -520,9 +559,10 @@ export const searchOpenAlex = async (
     title: string,
     expectedYear?: string,
     expectedAuthors?: string,
-    userEmail: string = getPoliteMailto()
+    userEmail: string = getPoliteMailto(),
+    apiKey?: string
 ): Promise<OpenAlexResult | null> => {
-    const outcome = await searchOpenAlexWithStatus(title, expectedYear, expectedAuthors, userEmail);
+    const outcome = await searchOpenAlexWithStatus(title, expectedYear, expectedAuthors, userEmail, apiKey);
     return outcome.data;
 };
 
