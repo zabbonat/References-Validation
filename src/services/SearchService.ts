@@ -1638,27 +1638,28 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
     // Determine search title for fallback sources (clean it up for better API results)
     const fallbackSearchTitle = cleanTitleForAPISearch(effectiveExpected?.title || extractLikelyTitle(query) || query);
     
-    // For DBLP and ArXiv, appending the first author's last name massively improves precision
+    // For DBLP and ArXiv, using the first author's last name improves precision
     // and prevents them from returning newer unrelated papers with the same title.
     let precisionSearchTitle = fallbackSearchTitle;
+    let firstAuthorSurname: string | undefined;
     if (expectedAuthors) {
         const firstAuthor = expectedAuthors.split(/,| and /)[0].trim().split(/\s+/).pop();
         if (firstAuthor && firstAuthor.length > 1) { // > 1 handles 2-letter names like "Ho", "Li", "Wu"
+            firstAuthorSurname = firstAuthor;
             precisionSearchTitle = `${fallbackSearchTitle} ${firstAuthor}`;
         }
     }
 
-    // ===== FIRE ALL REQUESTS IN PARALLEL =====
-    // Start all 5 requests immediately, but only WAIT for arXiv/DBLP if primary sources fail.
-    // This ensures zero extra latency when papers are found in CrossRef/SS/OpenAlex.
+    // ===== FIRE PRIMARY REQUESTS IN PARALLEL =====
+    // Query CrossRef, Semantic Scholar, and OpenAlex first.
+    // arXiv and DBLP are queried LAZILY only if primary sources fail — this respects arXiv's
+    // 3-second rate limit and avoids unnecessary DBLP requests on already-verified citations.
     // When no expected metadata is available (Quick Check), use the clean extracted title
     // for CrossRef too — prevents matching on journal/author names in the raw query.
     const crossRefQuery = effectiveExpected ? `${fallbackSearchTitle} ${expectedAuthors || ''}`.trim() : fallbackSearchTitle;
     const crossRefPromise = checkReference(crossRefQuery, effectiveExpected, originalQuery || (effectiveExpected ? undefined : query));
     const ssPromise = safeStatusCall(searchSemanticScholarWithStatus(fallbackSearchTitle, expectedYear));
     const oaPromise = safeStatusCall(searchOpenAlexWithStatus(fallbackSearchTitle, expectedYear, expectedAuthors || (originalQuery || query)));
-    const arxivPromise = safeStatusCall(searchArxivWithStatus(precisionSearchTitle, expectedYear));
-    const dblpPromise = safeStatusCall(searchDblpWithStatus(precisionSearchTitle, expectedYear));
 
     // Await only the 3 primary sources first
     const [crossRefResult, ssOutcome, oaOutcome] = await Promise.all([crossRefPromise, ssPromise, oaPromise]);
@@ -1895,9 +1896,12 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         }
     }
 
-    // ===== FALLBACK: AWAIT ARXIV + DBLP (requests already in-flight since earlier) =====
+    // ===== LAZY FALLBACK: QUERY ARXIV + DBLP ONLY WHEN PRIMARY SOURCES FAIL =====
     // We arrive here if either no primary source found a match, OR the best primary match had a poor author score
-    const [arxivOutcome, dblpOutcome] = await Promise.all([arxivPromise, dblpPromise]);
+    const [arxivOutcome, dblpOutcome] = await Promise.all([
+        safeStatusCall(searchArxivWithStatus(fallbackSearchTitle, expectedYear, firstAuthorSurname)),
+        safeStatusCall(searchDblpWithStatus(precisionSearchTitle, expectedYear))
+    ]);
     const arxivResult = arxivOutcome.data;
     const dblpResult = dblpOutcome.data;
     sourceStatuses.Arxiv = arxivOutcome.status;

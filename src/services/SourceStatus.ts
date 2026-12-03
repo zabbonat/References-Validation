@@ -62,6 +62,9 @@ export const formatUnavailableSourceLabel = (source: SourceName, status: SourceQ
         return `${source} (rate-limited${status.httpStatus ? `, HTTP ${status.httpStatus}` : ''})`;
     }
     if (status.httpStatus) {
+        if (status.message && status.message !== `HTTP ${status.httpStatus}`) {
+            return `${source} (${status.message}, HTTP ${status.httpStatus})`;
+        }
         return `${source} (HTTP ${status.httpStatus})`;
     }
     return `${source} (${status.message || 'unavailable'})`;

@@ -68,8 +68,43 @@ const normalizeAuthors = (authorData: any): string[] => {
     }).filter((name: string) => name.length > 0);
 };
 
+const DBLP_TIMEOUT_MS = 8000;
+
+let dblpAntiBotWarned = false;
+
+const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+const isAntiBotHtmlResponse = (response: Response, bodyText: string): boolean => {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const trimmed = bodyText.trimStart();
+    if (response.status === 202 && (contentType.includes('text/html') || trimmed.startsWith('<'))) {
+        return true;
+    }
+    if (
+        trimmed.startsWith('<!doctype') ||
+        trimmed.startsWith('<!DOCTYPE') ||
+        trimmed.startsWith('<html') ||
+        bodyText.includes('Making sure you&#39;re not a bot') ||
+        bodyText.includes("Making sure you're not a bot") ||
+        bodyText.includes('/.within.website/')
+    ) {
+        return true;
+    }
+    return false;
+};
+
 /**
  * Search DBLP for a paper by title, returning both the best match and explicit API status.
+ * Detects DBLP's Anubis anti-bot HTML challenge (HTTP 202 / text/html) cleanly without throwing
+ * JSON parse errors, and enforces a strict request timeout.
  */
 export const searchDblpWithStatus = async (
     title: string,
@@ -79,7 +114,11 @@ export const searchDblpWithStatus = async (
         const encodedQuery = encodeURIComponent(title);
         const apiUrl = `https://dblp.org/search/publ/api?q=${encodedQuery}&format=json&h=5`;
 
-        const response = await fetch(apiUrl);
+        const response = await fetchWithTimeout(
+            apiUrl,
+            { headers: { Accept: 'application/json' } },
+            DBLP_TIMEOUT_MS
+        );
 
         if (!response.ok) {
             if (response.status === 429) {
@@ -96,7 +135,37 @@ export const searchDblpWithStatus = async (
             };
         }
 
-        const data = await response.json();
+        const rawText = await response.text();
+        if (isAntiBotHtmlResponse(response, rawText)) {
+            if (!dblpAntiBotWarned) {
+                dblpAntiBotWarned = true;
+                console.warn(`DBLP blocked by anti-bot challenge (HTTP ${response.status} HTML)`);
+            }
+            return {
+                data: null,
+                status: {
+                    status: 'error',
+                    httpStatus: response.status,
+                    message: 'Blocked by anti-bot challenge'
+                }
+            };
+        }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let data: any;
+        try {
+            data = JSON.parse(rawText);
+        } catch {
+            console.warn(`DBLP returned non-JSON response (HTTP ${response.status})`);
+            return {
+                data: null,
+                status: {
+                    status: 'error',
+                    httpStatus: response.status,
+                    message: 'Invalid non-JSON response'
+                }
+            };
+        }
         const hits = data?.result?.hits?.hit;
 
         if (!hits || !Array.isArray(hits) || hits.length === 0) {
@@ -159,6 +228,14 @@ export const searchDblpWithStatus = async (
             status: { status: 'ok', httpStatus: response.status }
         };
     } catch (error) {
+        const isTimeout = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+        if (isTimeout) {
+            console.warn(`DBLP search timed out after ${DBLP_TIMEOUT_MS}ms`);
+            return {
+                data: null,
+                status: { status: 'error', message: 'Request timed out' }
+            };
+        }
         console.error('DBLP search failed:', error);
         return {
             data: null,

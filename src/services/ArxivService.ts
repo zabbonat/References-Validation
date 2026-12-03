@@ -126,40 +126,124 @@ const parseArxivResponse = (xml: string): ArxivResult[] => {
     return results;
 };
 
+const ARXIV_DIRECT_TIMEOUT_MS = 10000;
+const ARXIV_PROXY_TIMEOUT_MS = 6000;
+const ARXIV_MIN_INTERVAL_MS = 3100; // arXiv Terms of Use: max 1 request per 3 seconds
+
+let arxivPacingChain: Promise<void> = Promise.resolve();
+let lastArxivRequestAt = 0;
+
 /**
- * Fetch XML from arXiv API, trying direct request first and falling back to CORS proxies if needed.
+ * Reset internal arXiv rate-limit timestamp (useful in deterministic unit tests).
+ */
+export const resetArxivRateLimit = (): void => {
+    lastArxivRequestAt = 0;
+    arxivPacingChain = Promise.resolve();
+};
+
+const waitForArxivSlot = async (): Promise<void> => {
+    const run = arxivPacingChain.then(async () => {
+        const now = Date.now();
+        const elapsed = now - lastArxivRequestAt;
+        if (lastArxivRequestAt > 0 && elapsed < ARXIV_MIN_INTERVAL_MS) {
+            await new Promise(resolve => setTimeout(resolve, ARXIV_MIN_INTERVAL_MS - elapsed));
+        }
+        lastArxivRequestAt = Date.now();
+    });
+    arxivPacingChain = run.catch(() => undefined);
+    await run;
+};
+
+const fetchWithTimeout = async (url: string, timeoutMs: number): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+/**
+ * Fetch XML from arXiv API with strict timeouts, 3-second pacing, and smart browser-only CORS proxy fallback.
+ * Never retries proxies after HTTP 429 or server errors, and never calls browser CORS proxies in Node.js.
  */
 const fetchArxivXmlWithStatus = async (apiUrl: string): Promise<{ xml: string | null; status: SourceQueryStatus }> => {
-    const urlsToTry = [
-        apiUrl,
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(apiUrl)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(apiUrl)}`
-    ];
+    await waitForArxivSlot();
+
     let sawRateLimit = false;
     let lastHttpStatus: number | undefined;
     let lastError: string | undefined;
+    let shouldTryBrowserProxies = false;
 
-    for (const url of urlsToTry) {
-        try {
-            const response = await fetch(url);
-            lastHttpStatus = response.status;
-            if (response.status === 429) {
-                sawRateLimit = true;
-                console.warn('arXiv API rate limit reached (HTTP 429)');
-                continue;
+    // 1. Direct request to export.arxiv.org
+    try {
+        const response = await fetchWithTimeout(apiUrl, ARXIV_DIRECT_TIMEOUT_MS);
+        lastHttpStatus = response.status;
+        if (response.status === 429) {
+            console.warn('arXiv API rate limit reached (HTTP 429)');
+            return {
+                xml: null,
+                status: { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' }
+            };
+        }
+        if (response.ok) {
+            const text = await response.text();
+            if (text && text.includes('<feed')) {
+                return { xml: text, status: { status: 'ok', httpStatus: response.status } };
             }
-            if (response.ok) {
-                const text = await response.text();
-                if (text && text.includes('<feed')) {
-                    return { xml: text, status: { status: 'ok', httpStatus: response.status } };
+            return {
+                xml: null,
+                status: { status: 'error', httpStatus: response.status, message: 'Invalid Atom XML response' }
+            };
+        }
+        console.warn(`arXiv API error (HTTP ${response.status})`);
+        return {
+            xml: null,
+            status: { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` }
+        };
+    } catch (err) {
+        const isTimeout = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+        if (isTimeout) {
+            console.warn(`arXiv API request timed out after ${ARXIV_DIRECT_TIMEOUT_MS}ms`);
+            return {
+                xml: null,
+                status: { status: 'error', message: 'Request timed out' }
+            };
+        }
+        lastError = err instanceof Error ? err.message : 'Network error';
+        // Only try CORS proxies when running in a real browser environment (CORS TypeError on direct fetch)
+        shouldTryBrowserProxies = typeof window !== 'undefined' && typeof document !== 'undefined';
+    }
+
+    // 2. Browser-only CORS proxy fallbacks (with strict short timeouts)
+    if (shouldTryBrowserProxies) {
+        const proxyUrls = [
+            `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(apiUrl)}`,
+            `https://api.allorigins.win/raw?url=${encodeURIComponent(apiUrl)}`
+        ];
+        for (const url of proxyUrls) {
+            try {
+                const response = await fetchWithTimeout(url, ARXIV_PROXY_TIMEOUT_MS);
+                lastHttpStatus = response.status;
+                if (response.status === 429) {
+                    sawRateLimit = true;
+                    console.warn('arXiv CORS proxy rate limit reached (HTTP 429)');
+                    break;
                 }
-                lastError = 'Invalid Atom XML response';
-            } else {
-                console.warn(`arXiv API error (HTTP ${response.status})`);
-                lastError = `HTTP ${response.status}`;
+                if (response.ok) {
+                    const text = await response.text();
+                    if (text && text.includes('<feed')) {
+                        return { xml: text, status: { status: 'ok', httpStatus: response.status } };
+                    }
+                    lastError = 'Invalid Atom XML response';
+                } else {
+                    lastError = `HTTP ${response.status}`;
+                }
+            } catch (err) {
+                const isTimeout = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+                lastError = isTimeout ? 'Request timed out' : (err instanceof Error ? err.message : 'Network error');
             }
-        } catch (err) {
-            lastError = err instanceof Error ? err.message : 'Network error';
         }
     }
 
@@ -182,17 +266,37 @@ const fetchArxivXml = async (apiUrl: string): Promise<string | null> => {
 };
 
 /**
+ * Build a clean, fast arXiv API search_query string using quoted title search
+ * and optional author filter (avoids slow unquoted full-text Lucene scans).
+ */
+const buildArxivSearchQuery = (title: string, expectedAuthor?: string): string => {
+    const cleanTitle = title
+        .replace(/["'()[\]{}]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const quotedTitle = encodeURIComponent(`"${cleanTitle}"`);
+    let query = `ti:${quotedTitle}`;
+
+    if (expectedAuthor) {
+        const cleanAuthor = expectedAuthor.replace(/[^\p{L}\p{N}-]/gu, '').trim();
+        if (cleanAuthor.length > 1) {
+            query += `+AND+au:${encodeURIComponent(cleanAuthor)}`;
+        }
+    }
+    return query;
+};
+
+/**
  * Search arXiv for a paper by title, returning both the best match and explicit API status.
  */
 export const searchArxivWithStatus = async (
     title: string,
-    expectedYear?: string
+    expectedYear?: string,
+    expectedAuthor?: string
 ): Promise<ServiceSearchOutcome<ArxivResult>> => {
     try {
-        // Use ti: prefix to search specifically in titles
-        // Also do an all: search for better recall with messy queries
-        const encodedQuery = encodeURIComponent(title);
-        const apiUrl = `https://export.arxiv.org/api/query?search_query=ti:${encodedQuery}&max_results=5&sortBy=relevance&sortOrder=descending`;
+        const searchQuery = buildArxivSearchQuery(title, expectedAuthor);
+        const apiUrl = `https://export.arxiv.org/api/query?search_query=${searchQuery}&max_results=5&sortBy=relevance&sortOrder=descending`;
 
         const { xml: xmlText, status } = await fetchArxivXmlWithStatus(apiUrl);
         if (!xmlText) {
@@ -240,10 +344,11 @@ export const searchArxivWithStatus = async (
  * Search arXiv for a paper by title.
  * @param title - The paper title to search for
  * @param expectedYear - Optional expected year to prefer the correct version
+ * @param expectedAuthor - Optional first author surname for precision
  * @returns The best matching paper or null
  */
-export const searchArxiv = async (title: string, expectedYear?: string): Promise<ArxivResult | null> => {
-    const outcome = await searchArxivWithStatus(title, expectedYear);
+export const searchArxiv = async (title: string, expectedYear?: string, expectedAuthor?: string): Promise<ArxivResult | null> => {
+    const outcome = await searchArxivWithStatus(title, expectedYear, expectedAuthor);
     return outcome.data;
 };
 
