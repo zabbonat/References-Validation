@@ -11,8 +11,38 @@
  */
 
 // === POLYFILLS — must come before any service import ===
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import './dom-polyfill.js';
 import './fetch-patch.js';
+
+// Load local gitignored .env.local / .env files (for OPENALEX_API_KEY, S2_API_KEY, etc.)
+const loadLocalEnvFiles = () => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = path.resolve(currentDir, '../..');
+    for (const filename of ['.env.local', '.env']) {
+        const envPath = path.join(repoRoot, filename);
+        if (!fs.existsSync(envPath)) continue;
+        try {
+            const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith('#')) continue;
+                const eqIdx = trimmed.indexOf('=');
+                if (eqIdx <= 0) continue;
+                const key = trimmed.slice(0, eqIdx).trim();
+                const value = trimmed.slice(eqIdx + 1).trim().replace(/^['"]|['"]$/g, '');
+                if (key && !(key in process.env)) {
+                    process.env[key] = value;
+                }
+            }
+        } catch {
+            // Ignore unreadable local env files
+        }
+    }
+};
+loadLocalEnvFiles();
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
