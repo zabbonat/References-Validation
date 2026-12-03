@@ -6,6 +6,7 @@
  */
 
 import { cleanTitleForAPISearch } from '../utils/referenceHeuristics';
+import type { ServiceSearchOutcome } from './SourceStatus';
 
 // Obfuscated fallback pool so plain-text emails never appear in source control
 const OBFUSCATED_POLITE_POOL = [
@@ -300,26 +301,19 @@ const sanitizeTitleForOpenAlexFilter = (rawTitle: string): string => {
 };
 
 /**
- * Search OpenAlex for a work by title and optional publication year / authors.
- * Uses `filter=title.search:{cleanedTitle},publication_year:{year}` first, and
- * falls back to `?search={cleanedTitle}` when year is missing/noisy or returns no match.
- *
- * @param title - The work title to search for
- * @param expectedYear - Optional expected publication year
- * @param expectedAuthors - Optional expected authors string for Pinyin-aware author verification
- * @param userEmail - Optional email for OpenAlex Polite Pool (&mailto=)
- * @returns The best matching OpenAlexResult or null
+ * Search OpenAlex for a work by title and optional publication year / authors,
+ * returning both the best matching OpenAlexResult and explicit API availability status.
  */
-export const searchOpenAlex = async (
+export const searchOpenAlexWithStatus = async (
     title: string,
     expectedYear?: string,
     expectedAuthors?: string,
     userEmail: string = getPoliteMailto()
-): Promise<OpenAlexResult | null> => {
+): Promise<ServiceSearchOutcome<OpenAlexResult>> => {
     const cleanedTitle = cleanTitleForAPISearch(title);
     const filterSafeTitle = sanitizeTitleForOpenAlexFilter(cleanedTitle);
     if (!filterSafeTitle || filterSafeTitle.length < 4) {
-        return null;
+        return { data: null, status: { status: 'not_found' } };
     }
 
     const encodedFilterTitle = encodeURIComponent(filterSafeTitle);
@@ -328,6 +322,10 @@ export const searchOpenAlex = async (
     const validYear = expectedYear && /^(19|20)\d{2}$/.test(expectedYear.trim()) ? expectedYear.trim() : undefined;
 
     const candidateWorks: OpenAlexWork[] = [];
+    let anyLiveSuccess = false;
+    let sawRateLimit = false;
+    let lastHttpStatus: number | undefined;
+    let lastErrorMessage: string | undefined;
 
     try {
         // Step 2a: Primary query using filter=title.search:{cleanedTitle},publication_year:{year}
@@ -339,12 +337,22 @@ export const searchOpenAlex = async (
         const primaryResponse = await fetch(primaryUrl, {
             headers: { Accept: 'application/json' }
         });
+        lastHttpStatus = primaryResponse.status;
 
         if (primaryResponse.ok) {
+            anyLiveSuccess = true;
             const primaryData: OpenAlexResponse = await primaryResponse.json();
             if (primaryData.results && primaryData.results.length > 0) {
                 candidateWorks.push(...primaryData.results);
             }
+        } else {
+            if (primaryResponse.status === 429) {
+                sawRateLimit = true;
+                console.warn('OpenAlex primary API rate limit reached (HTTP 429)');
+            } else {
+                console.warn(`OpenAlex primary API error (HTTP ${primaryResponse.status})`);
+            }
+            lastErrorMessage = `HTTP ${primaryResponse.status}`;
         }
 
         // Step 2b: If year-filtered query returned no strong match due to noisy/online-first year,
@@ -359,7 +367,9 @@ export const searchOpenAlex = async (
             const fallbackResponse = await fetch(fallbackUrl, {
                 headers: { Accept: 'application/json' }
             });
+            lastHttpStatus = fallbackResponse.status;
             if (fallbackResponse.ok) {
+                anyLiveSuccess = true;
                 const fallbackData: OpenAlexResponse = await fallbackResponse.json();
                 if (fallbackData.results && fallbackData.results.length > 0) {
                     const existingIds = new Set(candidateWorks.map(w => w.id));
@@ -369,10 +379,19 @@ export const searchOpenAlex = async (
                         }
                     }
                 }
+            } else {
+                if (fallbackResponse.status === 429) {
+                    sawRateLimit = true;
+                    console.warn('OpenAlex fallback API rate limit reached (HTTP 429)');
+                } else {
+                    console.warn(`OpenAlex fallback API error (HTTP ${fallbackResponse.status})`);
+                }
+                lastErrorMessage = `HTTP ${fallbackResponse.status}`;
             }
         }
     } catch (error) {
         console.warn('OpenAlex live fetch error, checking local MAG/CNKI cache if applicable:', error);
+        lastErrorMessage = error instanceof Error ? error.message : 'Network error';
     }
 
     // Include known MAG/CNKI non-DOI records if they match the searched title
@@ -384,7 +403,20 @@ export const searchOpenAlex = async (
     }
 
     if (candidateWorks.length === 0) {
-        return null;
+        if (anyLiveSuccess) {
+            return { data: null, status: { status: 'not_found', httpStatus: lastHttpStatus } };
+        }
+        if (sawRateLimit) {
+            return { data: null, status: { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' } };
+        }
+        return {
+            data: null,
+            status: {
+                status: 'error',
+                httpStatus: lastHttpStatus,
+                message: lastErrorMessage || (lastHttpStatus ? `HTTP ${lastHttpStatus}` : 'Unavailable')
+            }
+        };
     }
 
     // Pick the best match by title/display_name similarity + author match + year preference
@@ -449,25 +481,49 @@ export const searchOpenAlex = async (
         null;
 
     return {
-        id: bestWork.id,
-        title: finalTitle,
-        displayName: bestWork.display_name || finalTitle,
-        authors: finalAuthors,
-        year: bestWork.publication_year,
-        journal: bestWork.primary_location?.source?.display_name || '',
-        doi: bestWork.doi,
-        url: bestWork.doi || oaUrl || bestWork.id,
-        openAccessUrl: oaUrl,
-        isOpenAccess: bestWork.open_access?.is_oa,
-        citations: bestWork.cited_by_count,
-        isRetracted:
-            bestWork.is_retracted ||
-            finalTitle.toLowerCase().includes('retract') ||
-            finalTitle.toLowerCase().includes('withdraw'),
-        titleSimilarityScore: bestTitleSim,
-        authorMatchScore: bestAuthorMatch.authorMatchScore,
-        hasAuthorMatch: bestAuthorMatch.hasAuthorMatch
+        data: {
+            id: bestWork.id,
+            title: finalTitle,
+            displayName: bestWork.display_name || finalTitle,
+            authors: finalAuthors,
+            year: bestWork.publication_year,
+            journal: bestWork.primary_location?.source?.display_name || '',
+            doi: bestWork.doi,
+            url: bestWork.doi || oaUrl || bestWork.id,
+            openAccessUrl: oaUrl,
+            isOpenAccess: bestWork.open_access?.is_oa,
+            citations: bestWork.cited_by_count,
+            isRetracted:
+                bestWork.is_retracted ||
+                finalTitle.toLowerCase().includes('retract') ||
+                finalTitle.toLowerCase().includes('withdraw'),
+            titleSimilarityScore: bestTitleSim,
+            authorMatchScore: bestAuthorMatch.authorMatchScore,
+            hasAuthorMatch: bestAuthorMatch.hasAuthorMatch
+        },
+        status: { status: 'ok', httpStatus: lastHttpStatus }
     };
+};
+
+/**
+ * Search OpenAlex for a work by title and optional publication year / authors.
+ * Uses `filter=title.search:{cleanedTitle},publication_year:{year}` first, and
+ * falls back to `?search={cleanedTitle}` when year is missing/noisy or returns no match.
+ *
+ * @param title - The work title to search for
+ * @param expectedYear - Optional expected publication year
+ * @param expectedAuthors - Optional expected authors string for Pinyin-aware author verification
+ * @param userEmail - Optional email for OpenAlex Polite Pool (&mailto=)
+ * @returns The best matching OpenAlexResult or null
+ */
+export const searchOpenAlex = async (
+    title: string,
+    expectedYear?: string,
+    expectedAuthors?: string,
+    userEmail: string = getPoliteMailto()
+): Promise<OpenAlexResult | null> => {
+    const outcome = await searchOpenAlexWithStatus(title, expectedYear, expectedAuthors, userEmail);
+    return outcome.data;
 };
 
 /**

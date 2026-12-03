@@ -1,20 +1,52 @@
-import { searchSemanticScholar, formatSemanticScholarAPA, generateSemanticScholarBibTeX, formatSemanticScholarMLA, formatSemanticScholarISO690 } from './SemanticScholarService';
-import { searchOpenAlex, formatOpenAlexAPA, generateOpenAlexBibTeX, formatOpenAlexMLA, formatOpenAlexISO690, matchOpenAlexAuthors, computeOpenAlexTitleSimilarity, getPoliteMailto } from './OpenAlexService';
-import { searchArxiv, resolveArxivById, formatArxivAPA, formatArxivMLA, formatArxivISO690, generateArxivBibTeX } from './ArxivService';
-import { searchDblp, formatDblpAPA, formatDblpMLA, formatDblpISO690, generateDblpBibTeX } from './DblpService';
+import { searchSemanticScholarWithStatus, formatSemanticScholarAPA, generateSemanticScholarBibTeX, formatSemanticScholarMLA, formatSemanticScholarISO690 } from './SemanticScholarService';
+import { searchOpenAlexWithStatus, formatOpenAlexAPA, generateOpenAlexBibTeX, formatOpenAlexMLA, formatOpenAlexISO690, matchOpenAlexAuthors, computeOpenAlexTitleSimilarity, getPoliteMailto } from './OpenAlexService';
+import { searchArxivWithStatus, resolveArxivById, formatArxivAPA, formatArxivMLA, formatArxivISO690, generateArxivBibTeX } from './ArxivService';
+import { searchDblpWithStatus, formatDblpAPA, formatDblpMLA, formatDblpISO690, generateDblpBibTeX } from './DblpService';
+import {
+    SOURCE_ORDER,
+    areAllQueriedSourcesUnavailable,
+    formatUnavailableSourceLabel,
+    formatUnavailableSourcesSummary,
+    getUnavailableSourceNames,
+    getUnavailableSources,
+    isSourceUnavailable,
+    type ServiceSearchOutcome,
+    type SourceName,
+    type SourceOutcome,
+    type SourceQueryStatus,
+    type SourceStatusMap
+} from './SourceStatus';
 import { isPredatory } from './PredatoryService';
 import { detectDomesticReferenceHeuristics, cleanTitleForAPISearch, type DomesticSourceFlags } from '../utils/referenceHeuristics';
 import { parsePlainTextRef } from './PlainTextParser';
+
+export {
+    SOURCE_ORDER,
+    areAllQueriedSourcesUnavailable,
+    formatUnavailableSourceLabel,
+    formatUnavailableSourcesSummary,
+    getUnavailableSourceNames,
+    getUnavailableSources,
+    isSourceUnavailable,
+    type SourceName,
+    type SourceOutcome,
+    type SourceQueryStatus,
+    type SourceStatusMap
+};
 
 export type ValidationResolutionState =
     | 'VERIFIED_CROSSREF'
     | 'VERIFIED_OPENALEX'
     | 'VERIFIED_OTHER_FALLBACK'
     | 'WARNING_DOMESTIC_TRANSLATED'
+    | 'SOURCE_UNAVAILABLE'
     | 'UNVERIFIED_HIGH_RISK';
 
 export const DOMESTIC_TRANSLATED_TOOLTIP =
     'Non-DOI / Domestic Database Reference (e.g., CNKI/Wanfang): Translated title or GB/T 7714 format detected. Cannot be verified on international registries; requires manual check of original language source.';
+
+export const SOURCE_UNAVAILABLE_TOOLTIP =
+    'One or more bibliographic APIs were unavailable or rate-limited during verification. Retry later before treating an unverified result as non-existent.';
 
 export interface CheckResult {
     exists: boolean;
@@ -50,6 +82,10 @@ export interface CheckResult {
 
     source: 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP' | 'NotFound';
     fallbackSource?: 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP'; // Source of correction
+
+    // Per-source API availability tracking (distinguishes "not found" from "source unavailable")
+    sourceStatuses?: SourceStatusMap;
+    unavailableSources?: SourceName[];
 
     // Domestic / Chinese Heuristic Flags & Granular Resolution State
     domesticFlags?: DomesticSourceFlags;
@@ -686,6 +722,10 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
         // Fetch top 5 results for better version matching (using rotating Polite Pool email)
         const response = await fetch(`https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=5&mailto=${encodeURIComponent(getPoliteMailto())}`);
         if (!response.ok) {
+            const crossRefStatus: SourceQueryStatus = response.status === 429
+                ? { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' }
+                : { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` };
+            console.warn(`CrossRef API error (HTTP ${response.status})`);
             return {
                 exists: false,
                 source: 'NotFound',
@@ -693,7 +733,9 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                 titleMatchScore: 0,
                 authorMatchScore: 0,
                 journalMatchScore: 0,
-                issues: []
+                issues: [],
+                sourceStatuses: { CrossRef: crossRefStatus },
+                unavailableSources: ['CrossRef']
             };
         }
         const data = await response.json();
@@ -839,7 +881,8 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                     titleMatchScore: titleSim,
                     authorMatchScore: 0,
                     journalMatchScore: 0,
-                    issues: ['Title not found — no sufficiently similar result in CrossRef']
+                    issues: ['Title not found — no sufficiently similar result in CrossRef'],
+                    sourceStatuses: { CrossRef: { status: 'not_found', httpStatus: response.status } }
                 };
             }
 
@@ -1215,7 +1258,8 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                     titleMatchScore: titleSim,
                     authorMatchScore: authorSim,
                     journalMatchScore: journalSim,
-                    issues: ['Result rejected — too many mismatches (likely wrong paper found)']
+                    issues: ['Result rejected — too many mismatches (likely wrong paper found)'],
+                    sourceStatuses: { CrossRef: { status: 'not_found', httpStatus: response.status } }
                 };
             }
 
@@ -1247,7 +1291,8 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
                 titleMatchScore: titleSim,
                 authorMatchScore: authorSim,
                 journalMatchScore: journalSim,
-                issues: issues
+                issues: issues,
+                sourceStatuses: { CrossRef: { status: 'ok', httpStatus: response.status } }
             };
         }
 
@@ -1258,7 +1303,8 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
             titleMatchScore: 0,
             authorMatchScore: 0,
             journalMatchScore: 0,
-            issues: []
+            issues: [],
+            sourceStatuses: { CrossRef: { status: 'not_found', httpStatus: response.status } }
         };
     } catch (error) {
         console.error("Search failed", error);
@@ -1269,7 +1315,14 @@ export const checkReference = async (rawQuery: string, expected?: ExpectedMetada
             titleMatchScore: 0,
             authorMatchScore: 0,
             journalMatchScore: 0,
-            issues: []
+            issues: [],
+            sourceStatuses: {
+                CrossRef: {
+                    status: 'error',
+                    message: error instanceof Error ? error.message : 'Network error'
+                }
+            },
+            unavailableSources: ['CrossRef']
         };
     }
 };
@@ -1413,6 +1466,40 @@ const extractArxivId = (text: string): string | null => {
     return null;
 };
 
+const safeStatusCall = <T,>(
+    promise: Promise<ServiceSearchOutcome<T>>
+): Promise<ServiceSearchOutcome<T>> =>
+    promise.catch((error: unknown) => ({
+        data: null,
+        status: {
+            status: 'error',
+            message: error instanceof Error ? error.message : 'Unexpected error'
+        }
+    }));
+
+const attachSourceStatuses = (result: CheckResult, sourceStatuses: SourceStatusMap): CheckResult => {
+    const unavailableSources = getUnavailableSourceNames(sourceStatuses);
+    return {
+        ...result,
+        sourceStatuses,
+        unavailableSources: unavailableSources.length > 0 ? unavailableSources : undefined
+    };
+};
+
+const buildNotFoundIssue = (sourceStatuses: SourceStatusMap): string => {
+    if (areAllQueriedSourcesUnavailable(sourceStatuses)) {
+        return `Verification incomplete — all queried sources were unavailable: ${formatUnavailableSourcesSummary(sourceStatuses)}`;
+    }
+    const unavailableSummary = formatUnavailableSourcesSummary(sourceStatuses);
+    if (unavailableSummary) {
+        const checkedSources = SOURCE_ORDER.filter(
+            s => sourceStatuses[s] && !isSourceUnavailable(sourceStatuses[s]) && sourceStatuses[s]?.status !== 'skipped'
+        );
+        return `Not found in ${checkedSources.join(', ')}; unavailable sources: ${unavailableSummary}`;
+    }
+    return 'Title not found in any source (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv)';
+};
+
 /**
  * Check reference against ALL sources simultaneously (CrossRef, Semantic Scholar, OpenAlex, arXiv, DBLP).
  * If a DOI or arXiv ID is present, resolves directly for 100% accuracy.
@@ -1451,7 +1538,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
                 const expectedTitleToCheck = effectiveExpected?.title || extractLikelyTitle(query);
                 const titleSim = expectedTitleToCheck ? computeTitleSim(expectedTitleToCheck, arxivDirectResult.title) : 100;
                 const isTitleMatch = titleSim >= MIN_TITLE_SIMILARITY;
-                return {
+                return attachSourceStatuses({
                     exists: true,
                     title: arxivDirectResult.title,
                     authors: arxivDirectResult.authors.join(', '),
@@ -1469,14 +1556,26 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
                     authorMatchScore: 100,
                     journalMatchScore: 100,
                     issues: isTitleMatch ? [] : [`⚠️ Title mismatch with DOI metadata. Found: "${arxivDirectResult.title}"`]
-                };
+                }, {
+                    CrossRef: { status: 'skipped' },
+                    SemanticScholar: { status: 'skipped' },
+                    OpenAlex: { status: 'skipped' },
+                    Arxiv: { status: 'ok' },
+                    DBLP: { status: 'skipped' }
+                });
             } else {
                 invalidDoiIssue = `⚠️ The provided DOI (${queryDOI}) is invalid or points to an unrelated article.`;
             }
         } else {
             const doiResult = await resolveByDOI(queryDOI, effectiveExpected, originalQuery || query);
             if (doiResult) {
-                return doiResult;
+                return attachSourceStatuses(doiResult, {
+                    CrossRef: { status: 'ok' },
+                    SemanticScholar: { status: 'skipped' },
+                    OpenAlex: { status: 'skipped' },
+                    Arxiv: { status: 'skipped' },
+                    DBLP: { status: 'skipped' }
+                });
             } else {
                 invalidDoiIssue = `⚠️ The provided DOI (${queryDOI}) is invalid or points to an unrelated article.`;
             }
@@ -1491,7 +1590,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         if (arxivDirectResult) {
             const titleSim = effectiveExpected?.title ? computeTitleSim(effectiveExpected.title, arxivDirectResult.title) : 95;
             if (titleSim >= MIN_TITLE_SIMILARITY || !effectiveExpected?.title) {
-                return {
+                return attachSourceStatuses({
                     exists: true,
                     title: arxivDirectResult.title,
                     authors: arxivDirectResult.authors.join(', '),
@@ -1509,7 +1608,13 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
                     authorMatchScore: 100,
                     journalMatchScore: 100,
                     issues: []
-                };
+                }, {
+                    CrossRef: { status: 'skipped' },
+                    SemanticScholar: { status: 'skipped' },
+                    OpenAlex: { status: 'skipped' },
+                    Arxiv: { status: 'ok' },
+                    DBLP: { status: 'skipped' }
+                });
             }
         }
     }
@@ -1550,13 +1655,23 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
     // for CrossRef too — prevents matching on journal/author names in the raw query.
     const crossRefQuery = effectiveExpected ? `${fallbackSearchTitle} ${expectedAuthors || ''}`.trim() : fallbackSearchTitle;
     const crossRefPromise = checkReference(crossRefQuery, effectiveExpected, originalQuery || (effectiveExpected ? undefined : query));
-    const ssPromise = searchSemanticScholar(fallbackSearchTitle, expectedYear).catch(() => null);
-    const oaPromise = searchOpenAlex(fallbackSearchTitle, expectedYear, expectedAuthors || (originalQuery || query)).catch(() => null);
-    const arxivPromise = searchArxiv(precisionSearchTitle, expectedYear).catch(() => null);
-    const dblpPromise = searchDblp(precisionSearchTitle, expectedYear).catch(() => null);
+    const ssPromise = safeStatusCall(searchSemanticScholarWithStatus(fallbackSearchTitle, expectedYear));
+    const oaPromise = safeStatusCall(searchOpenAlexWithStatus(fallbackSearchTitle, expectedYear, expectedAuthors || (originalQuery || query)));
+    const arxivPromise = safeStatusCall(searchArxivWithStatus(precisionSearchTitle, expectedYear));
+    const dblpPromise = safeStatusCall(searchDblpWithStatus(precisionSearchTitle, expectedYear));
 
     // Await only the 3 primary sources first
-    const [crossRefResult, ssResult, oaResult] = await Promise.all([crossRefPromise, ssPromise, oaPromise]);
+    const [crossRefResult, ssOutcome, oaOutcome] = await Promise.all([crossRefPromise, ssPromise, oaPromise]);
+    const ssResult = ssOutcome.data;
+    const oaResult = oaOutcome.data;
+
+    const sourceStatuses: SourceStatusMap = {
+        CrossRef: crossRefResult.sourceStatuses?.CrossRef || (crossRefResult.exists ? { status: 'ok' } : { status: 'not_found' }),
+        SemanticScholar: ssOutcome.status,
+        OpenAlex: oaOutcome.status,
+        Arxiv: { status: 'skipped' },
+        DBLP: { status: 'skipped' }
+    };
 
     // Helper: if a candidate's DOI matches queryDOI, the DOI is valid (e.g. DataCite/arXiv DOI indexed in OpenAlex/SS)
     const doiMatchesCandidate = (candidateDoi?: string): boolean => {
@@ -1776,13 +1891,17 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
             const winner = primaryBest.result;
             if (futureYearIssues.length > 0) winner.issues = [...winner.issues, ...futureYearIssues];
             if (invalidDoiIssue) winner.issues.push(invalidDoiIssue);
-            return winner;
+            return attachSourceStatuses(winner, sourceStatuses);
         }
     }
 
     // ===== FALLBACK: AWAIT ARXIV + DBLP (requests already in-flight since earlier) =====
     // We arrive here if either no primary source found a match, OR the best primary match had a poor author score
-    const [arxivResult, dblpResult] = await Promise.all([arxivPromise, dblpPromise]);
+    const [arxivOutcome, dblpOutcome] = await Promise.all([arxivPromise, dblpPromise]);
+    const arxivResult = arxivOutcome.data;
+    const dblpResult = dblpOutcome.data;
+    sourceStatuses.Arxiv = arxivOutcome.status;
+    sourceStatuses.DBLP = dblpOutcome.status;
     const fallbackCandidates: Candidate[] = [];
 
     // --- arXiv candidate ---
@@ -1879,17 +1998,17 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         // If the best match is still below acceptance threshold, return NotFound
         const minThreshold = winner.source === 'OpenAlex' ? OPENALEX_FALLBACK_THRESHOLD : MIN_TITLE_SIMILARITY;
         if (winner.titleMatchScore < minThreshold) {
-            return {
+            return attachSourceStatuses({
                 exists: false,
                 source: 'NotFound',
                 matchConfidence: 0,
                 titleMatchScore: 0,
                 authorMatchScore: 0,
                 journalMatchScore: 0,
-                issues: ['Title not found in any source (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv)']
-            };
+                issues: [buildNotFoundIssue(sourceStatuses)]
+            }, sourceStatuses);
         }
-        return winner;
+        return attachSourceStatuses(winner, sourceStatuses);
     }
 
     // If nothing found in candidates, proceed to retry logic
@@ -1909,7 +2028,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
     }
 
     if (queryDOI) {
-        return {
+        return attachSourceStatuses({
             exists: true, // Force warning instead of NotFound
             title: effectiveExpected?.title || extractLikelyTitle(query) || "Unknown Title",
             authors: effectiveExpected?.authors || "",
@@ -1924,23 +2043,23 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
             authorMatchScore: 0,
             journalMatchScore: 0,
             issues: [invalidDoiIssue]
-        };
+        }, sourceStatuses);
     }
 
-    return {
+    return attachSourceStatuses({
         exists: false,
         source: 'NotFound',
         matchConfidence: 0,
         titleMatchScore: 0,
         authorMatchScore: 0,
         journalMatchScore: 0,
-        issues: ['Title not found in any source (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv)']
-    };
+        issues: [buildNotFoundIssue(sourceStatuses)]
+    }, sourceStatuses);
 };
 
 /**
  * Assigns the Step 3 granular validation resolution state and UI tooltip
- * based on CrossRef/OpenAlex match status and Chinese/domestic heuristic flags.
+ * based on CrossRef/OpenAlex match status, API availability, and Chinese/domestic heuristic flags.
  */
 export const assignGranularResolutionState = (
     result: CheckResult,
@@ -1961,7 +2080,13 @@ export const assignGranularResolutionState = (
             result.resolutionTooltip = `Verified via ${result.source} fallback registry.`;
         }
     } else {
-        if (domesticFlags.isSuspectedChineseOrDomestic) {
+        if (areAllQueriedSourcesUnavailable(result.sourceStatuses)) {
+            result.resolutionState = 'SOURCE_UNAVAILABLE';
+            const summary = formatUnavailableSourcesSummary(result.sourceStatuses);
+            result.resolutionTooltip = summary
+                ? `All queried bibliographic APIs were unavailable (${summary}). Retry later before treating as unverified.`
+                : SOURCE_UNAVAILABLE_TOOLTIP;
+        } else if (domesticFlags.isSuspectedChineseOrDomestic) {
             result.resolutionState = 'WARNING_DOMESTIC_TRANSLATED';
             result.resolutionTooltip = DOMESTIC_TRANSLATED_TOOLTIP;
             const markerNote = `Domestic/Translated markers detected: ${domesticFlags.detectedMarkers.join(', ')}`;
@@ -1970,8 +2095,10 @@ export const assignGranularResolutionState = (
             }
         } else {
             result.resolutionState = 'UNVERIFIED_HIGH_RISK';
-            result.resolutionTooltip =
-                'Failed on both CrossRef and OpenAlex, and no domestic/translation markers found (high probability of LLM citation hallucination).';
+            const unavailableSummary = formatUnavailableSourcesSummary(result.sourceStatuses);
+            result.resolutionTooltip = unavailableSummary
+                ? `Not found in responding databases, but some sources were unavailable (${unavailableSummary}). Verify manually or retry.`
+                : 'Failed on both CrossRef and OpenAlex, and no domestic/translation markers found (high probability of LLM citation hallucination).';
         }
     }
 

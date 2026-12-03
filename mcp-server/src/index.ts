@@ -19,7 +19,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 
 // Import services from the parent project
-import { checkWithFallback, BATCH_REQUEST_DELAY, type CheckResult } from '../../src/services/SearchService.js';
+import { checkWithFallback, BATCH_REQUEST_DELAY, formatUnavailableSourcesSummary, type CheckResult } from '../../src/services/SearchService.js';
 import { parseBibTex } from '../../src/services/BibTexService.js';
 import { parsePlainTextRefs, parseGeneric } from '../../src/services/PlainTextParser.js';
 
@@ -36,10 +36,12 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // ============================================================
 // Helper: classify a CheckResult
 // ============================================================
-type Status = 'verified' | 'partial_match' | 'mismatch' | 'not_found';
+type Status = 'verified' | 'partial_match' | 'mismatch' | 'source_unavailable' | 'not_found';
 
 const classifyResult = (r: CheckResult): Status => {
-    if (!r.exists || r.source === 'NotFound') return 'not_found';
+    if (!r.exists || r.source === 'NotFound') {
+        return r.resolutionState === 'SOURCE_UNAVAILABLE' ? 'source_unavailable' : 'not_found';
+    }
     if (r.matchConfidence >= 80) return 'verified';
     if (r.matchConfidence >= 50) return 'partial_match';
     return 'mismatch';
@@ -54,12 +56,14 @@ const formatResultText = (ref: string, result: CheckResult, index?: number): str
         verified: '✅',
         partial_match: '⚠️',
         mismatch: '❌',
+        source_unavailable: '⚡',
         not_found: '🔍'
     };
     const statusLabel: Record<Status, string> = {
         verified: 'Verified',
         partial_match: 'Partial Match',
         mismatch: 'Mismatch',
+        source_unavailable: 'Source Unavailable',
         not_found: 'Not Found'
     };
 
@@ -78,6 +82,11 @@ const formatResultText = (ref: string, result: CheckResult, index?: number): str
         if (result.citations !== undefined) lines.push(`   Citations: ${result.citations}`);
         lines.push(`   Source: ${result.source}`);
         if (result.retracted) lines.push(`   🚨 **RETRACTED/WITHDRAWN**`);
+    }
+
+    const unavailableSummary = formatUnavailableSourcesSummary(result.sourceStatuses);
+    if (unavailableSummary) {
+        lines.push(`   Unavailable Sources: ${unavailableSummary}`);
     }
 
     if (result.issues.length > 0) {
@@ -241,6 +250,7 @@ Use this tool whenever you need to:
                     verified: 0,
                     partial_match: 0,
                     mismatch: 0,
+                    source_unavailable: 0,
                     not_found: 0,
                 };
                 for (const r of results) {
@@ -248,7 +258,8 @@ Use this tool whenever you need to:
                 }
 
                 outputLines.push(`# Reference Verification Report`);
-                outputLines.push(`**Total: ${results.length}** | ✅ Verified: ${stats.verified} | ⚠️ Partial: ${stats.partial_match} | ❌ Mismatch: ${stats.mismatch} | 🔍 Not Found: ${stats.not_found}`);
+                const unavailablePart = stats.source_unavailable > 0 ? ` | ⚡ Source Unavailable: ${stats.source_unavailable}` : '';
+                outputLines.push(`**Total: ${results.length}** | ✅ Verified: ${stats.verified} | ⚠️ Partial: ${stats.partial_match} | ❌ Mismatch: ${stats.mismatch}${unavailablePart} | 🔍 Not Found: ${stats.not_found}`);
                 outputLines.push('---');
             }
 

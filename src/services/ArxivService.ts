@@ -7,6 +7,8 @@
  * Semantic Scholar, and OpenAlex all fail to find a match.
  */
 
+import type { ServiceSearchOutcome, SourceQueryStatus } from './SourceStatus';
+
 export interface ArxivResult {
     id: string;          // arXiv ID (e.g., "2301.12345")
     title: string;
@@ -127,49 +129,79 @@ const parseArxivResponse = (xml: string): ArxivResult[] => {
 /**
  * Fetch XML from arXiv API, trying direct request first and falling back to CORS proxies if needed.
  */
-const fetchArxivXml = async (apiUrl: string): Promise<string | null> => {
+const fetchArxivXmlWithStatus = async (apiUrl: string): Promise<{ xml: string | null; status: SourceQueryStatus }> => {
     const urlsToTry = [
         apiUrl,
         `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(apiUrl)}`,
         `https://api.allorigins.win/raw?url=${encodeURIComponent(apiUrl)}`
     ];
+    let sawRateLimit = false;
+    let lastHttpStatus: number | undefined;
+    let lastError: string | undefined;
+
     for (const url of urlsToTry) {
         try {
             const response = await fetch(url);
+            lastHttpStatus = response.status;
+            if (response.status === 429) {
+                sawRateLimit = true;
+                console.warn('arXiv API rate limit reached (HTTP 429)');
+                continue;
+            }
             if (response.ok) {
                 const text = await response.text();
                 if (text && text.includes('<feed')) {
-                    return text;
+                    return { xml: text, status: { status: 'ok', httpStatus: response.status } };
                 }
+                lastError = 'Invalid Atom XML response';
+            } else {
+                console.warn(`arXiv API error (HTTP ${response.status})`);
+                lastError = `HTTP ${response.status}`;
             }
-        } catch {
-            // Try next fallback
+        } catch (err) {
+            lastError = err instanceof Error ? err.message : 'Network error';
         }
     }
-    return null;
+
+    if (sawRateLimit) {
+        return { xml: null, status: { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' } };
+    }
+    return {
+        xml: null,
+        status: {
+            status: 'error',
+            httpStatus: lastHttpStatus,
+            message: lastError || (lastHttpStatus ? `HTTP ${lastHttpStatus}` : 'Unavailable')
+        }
+    };
+};
+
+const fetchArxivXml = async (apiUrl: string): Promise<string | null> => {
+    const res = await fetchArxivXmlWithStatus(apiUrl);
+    return res.xml;
 };
 
 /**
- * Search arXiv for a paper by title.
- * @param title - The paper title to search for
- * @param expectedYear - Optional expected year to prefer the correct version
- * @returns The best matching paper or null
+ * Search arXiv for a paper by title, returning both the best match and explicit API status.
  */
-export const searchArxiv = async (title: string, expectedYear?: string): Promise<ArxivResult | null> => {
+export const searchArxivWithStatus = async (
+    title: string,
+    expectedYear?: string
+): Promise<ServiceSearchOutcome<ArxivResult>> => {
     try {
         // Use ti: prefix to search specifically in titles
         // Also do an all: search for better recall with messy queries
         const encodedQuery = encodeURIComponent(title);
         const apiUrl = `https://export.arxiv.org/api/query?search_query=ti:${encodedQuery}&max_results=5&sortBy=relevance&sortOrder=descending`;
 
-        const xmlText = await fetchArxivXml(apiUrl);
+        const { xml: xmlText, status } = await fetchArxivXmlWithStatus(apiUrl);
         if (!xmlText) {
-            return null;
+            return { data: null, status };
         }
         const papers = parseArxivResponse(xmlText);
 
         if (papers.length === 0) {
-            return null;
+            return { data: null, status: { status: 'not_found', httpStatus: status.httpStatus } };
         }
 
         // Pick the best match by title similarity + year preference
@@ -194,11 +226,25 @@ export const searchArxiv = async (title: string, expectedYear?: string): Promise
             }
         }
 
-        return bestPaper;
+        return { data: bestPaper, status: { status: 'ok', httpStatus: status.httpStatus } };
     } catch (error) {
         console.error('arXiv search failed:', error);
-        return null;
+        return {
+            data: null,
+            status: { status: 'error', message: error instanceof Error ? error.message : 'Network error' }
+        };
     }
+};
+
+/**
+ * Search arXiv for a paper by title.
+ * @param title - The paper title to search for
+ * @param expectedYear - Optional expected year to prefer the correct version
+ * @returns The best matching paper or null
+ */
+export const searchArxiv = async (title: string, expectedYear?: string): Promise<ArxivResult | null> => {
+    const outcome = await searchArxivWithStatus(title, expectedYear);
+    return outcome.data;
 };
 
 /**

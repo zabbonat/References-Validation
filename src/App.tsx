@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { parseBibTex } from './services/BibTexService';
 import { parsePlainTextRefs, parsePlainTextRef, detectDuplicates } from './services/PlainTextParser';
-import { checkWithFallback, BATCH_REQUEST_DELAY, DOMESTIC_TRANSLATED_TOOLTIP, type CheckResult } from './services/SearchService';
+import { checkWithFallback, BATCH_REQUEST_DELAY, DOMESTIC_TRANSLATED_TOOLTIP, SOURCE_UNAVAILABLE_TOOLTIP, type CheckResult } from './services/SearchService';
 import { generateBibFileContent, generateAPAFileContent, generateMLAFileContent, generateISO690FileContent, generateRISFileContent, downloadFile, downloadBibFile, copyToClipboard } from './services/BibExportService';
 import { CheckResultCard } from './components/CheckResultCard';
 import { ReportView } from './components/ReportView';
@@ -526,11 +526,13 @@ function App() {
     const partial = results.filter(r => r.result!.exists && r.result!.matchConfidence > 50 && r.result!.matchConfidence <= 80).length;
     const mismatch = results.filter(r => r.result!.exists && r.result!.matchConfidence <= 50).length;
     const domestic = results.filter(r => !r.result!.exists && (r.result!.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || Boolean(r.result!.domesticFlags?.isSuspectedChineseOrDomestic))).length;
-    const notFound = results.filter(r => !r.result!.exists).length;
+    const sourceUnavailable = results.filter(r => !r.result!.exists && r.result!.resolutionState === 'SOURCE_UNAVAILABLE').length;
+    const withUnavailableSources = results.filter(r => (r.result!.unavailableSources?.length || 0) > 0).length;
+    const notFound = results.filter(r => !r.result!.exists && r.result!.resolutionState !== 'SOURCE_UNAVAILABLE').length;
     const withIssues = results.filter(r => r.result!.issues.length > 0).length;
     const retracted = results.filter(r => r.result!.retracted).length;
     const predatory = results.filter(r => r.result!.predatory).length;
-    return { verified, verifiedOpenAlex, partial, mismatch, domestic, notFound, withIssues, retracted, predatory, total: results.length };
+    return { verified, verifiedOpenAlex, partial, mismatch, domestic, sourceUnavailable, withUnavailableSources, notFound, withIssues, retracted, predatory, total: results.length };
   }, [allBatchDone, batchResults]);
 
   // Filter batch results
@@ -752,6 +754,18 @@ function App() {
                   title={DOMESTIC_TRANSLATED_TOOLTIP}
                 >
                   <span>⚠ {stats.domestic} Domestic/Translated</span>
+                </span>
+              )}
+              {stats.withUnavailableSources > 0 && (
+                <span
+                  className="flex items-center space-x-1 px-2.5 py-1 bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 rounded-full font-semibold cursor-help"
+                  title={SOURCE_UNAVAILABLE_TOOLTIP}
+                >
+                  <span>
+                    ⚠ {stats.sourceUnavailable > 0
+                      ? `${stats.sourceUnavailable} Source Unavailable`
+                      : `${stats.withUnavailableSources} Partial API Unavailable`}
+                  </span>
                 </span>
               )}
               {stats.notFound > 0 && (

@@ -1,5 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { DOMESTIC_TRANSLATED_TOOLTIP, type CheckResult } from '../services/SearchService';
+import {
+    DOMESTIC_TRANSLATED_TOOLTIP,
+    SOURCE_UNAVAILABLE_TOOLTIP,
+    formatUnavailableSourcesSummary,
+    type CheckResult
+} from '../services/SearchService';
 import { generateBibFileContent, generateAPAFileContent, generateRISFileContent, downloadBibFile, downloadFile, copyToClipboard, downloadExcelFile } from '../services/BibExportService';
 import { CheckCircle, XCircle, AlertTriangle, ExternalLink, Search, Copy, Check, FileText, ArrowLeft, Download, Printer, Filter, FileSpreadsheet, Mail, BookOpen, Calendar } from 'lucide-react';
 
@@ -100,6 +105,17 @@ const StatusBadge: React.FC<{ result: CheckResult }> = ({ result }) => {
         );
     }
     if (!result.exists) {
+        if (result.resolutionState === 'SOURCE_UNAVAILABLE') {
+            return (
+                <span
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 rounded-full text-xs font-bold cursor-help"
+                    title={result.resolutionTooltip || SOURCE_UNAVAILABLE_TOOLTIP}
+                >
+                    <AlertTriangle size={12} />
+                    <span>Source Unavailable</span>
+                </span>
+            );
+        }
         if (result.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || result.domesticFlags?.isSuspectedChineseOrDomestic) {
             return (
                 <span
@@ -153,10 +169,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
         const partial = results.filter(r => r.result!.exists && r.result!.matchConfidence > 50 && r.result!.matchConfidence <= 80).length;
         const mismatch = results.filter(r => r.result!.exists && r.result!.matchConfidence <= 50).length;
         const domestic = results.filter(r => !r.result!.exists && (r.result!.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || r.result!.domesticFlags?.isSuspectedChineseOrDomestic)).length;
-        const notFound = results.filter(r => !r.result!.exists).length;
+        const sourceUnavailable = results.filter(r => !r.result!.exists && r.result!.resolutionState === 'SOURCE_UNAVAILABLE').length;
+        const withUnavailableSources = results.filter(r => (r.result!.unavailableSources?.length || 0) > 0).length;
+        const notFound = results.filter(r => !r.result!.exists && r.result!.resolutionState !== 'SOURCE_UNAVAILABLE').length;
         const withIssues = results.filter(r => r.result!.issues.length > 0).length;
         const retracted = results.filter(r => r.result!.retracted).length;
-        return { verified, verifiedOpenAlex, partial, mismatch, domestic, notFound, withIssues, retracted, total: results.length };
+        return { verified, verifiedOpenAlex, partial, mismatch, domestic, sourceUnavailable, withUnavailableSources, notFound, withIssues, retracted, total: results.length };
     }, [results]);
 
     // Temporal distribution stats
@@ -345,6 +363,16 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                                 <span className="text-sm font-bold text-red-700 dark:text-rose-400">⚠ {stats.retracted} retracted paper(s) detected!</span>
                             </div>
                         )}
+                        {stats.withUnavailableSources > 0 && (
+                            <div className="mt-3 px-3 py-2 bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 rounded-lg flex items-center space-x-2">
+                                <AlertTriangle size={16} className="text-amber-700 dark:text-amber-400 shrink-0" />
+                                <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                    {stats.sourceUnavailable > 0
+                                        ? `${stats.sourceUnavailable} reference(s) could not be checked because all queried APIs were unavailable, and ${stats.withUnavailableSources} check(s) total had at least one unavailable/rate-limited source.`
+                                        : `${stats.withUnavailableSources} reference check(s) encountered at least one unavailable or rate-limited API source (recorded per item below).`}
+                                </span>
+                            </div>
+                        )}
 
                         {/* Temporal Distribution */}
                         {temporalStats && (
@@ -409,22 +437,24 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
 
                             const isVerified = result.exists && result.matchConfidence > 80;
                             const isPartial = result.exists && result.matchConfidence <= 80;
-                            const isDomestic = !result.exists && (result.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || Boolean(result.domesticFlags?.isSuspectedChineseOrDomestic));
+                            const isSourceUnavailable = !result.exists && result.resolutionState === 'SOURCE_UNAVAILABLE';
+                            const isDomestic = !result.exists && !isSourceUnavailable && (result.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || Boolean(result.domesticFlags?.isSuspectedChineseOrDomestic));
                             const isNotFound = !result.exists;
+                            const unavailableSummary = formatUnavailableSourcesSummary(result.sourceStatuses);
 
                             return (
                                 <div
                                     key={idx}
                                     className={`bg-white dark:bg-slate-800/80 rounded-xl shadow-sm border overflow-hidden print:break-inside-avoid ${
                                         result.retracted ? 'border-red-400 border-2 dark:border-rose-500/30' :
-                                        isDomestic ? 'border-amber-400 border-2 dark:border-amber-500/40' : ''
+                                        isDomestic || isSourceUnavailable ? 'border-amber-400 border-2 dark:border-amber-500/40' : ''
                                     }`}
                                 >
                                     {/* Reference header */}
                                     <div className={`px-4 py-2.5 flex items-center justify-between ${
                                         isVerified ? 'bg-green-50 dark:bg-emerald-500/10 border-b dark:border-slate-700/50 border-green-100 dark:border-emerald-500/10' :
                                         isPartial ? 'bg-yellow-50 dark:bg-amber-500/10 border-b dark:border-slate-700/50 border-yellow-100 dark:border-amber-500/10' :
-                                        isDomestic ? 'bg-amber-50 dark:bg-amber-500/15 border-b dark:border-slate-700/50 border-amber-200 dark:border-amber-500/20' :
+                                        isDomestic || isSourceUnavailable ? 'bg-amber-50 dark:bg-amber-500/15 border-b dark:border-slate-700/50 border-amber-200 dark:border-amber-500/20' :
                                         'bg-red-50 dark:bg-rose-500/10 border-b dark:border-slate-700/50 border-red-100 dark:border-rose-500/10'
                                     }`}>
                                         <div className="flex flex-wrap items-center gap-2">
@@ -459,6 +489,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                                                 {item.ref}
                                             </div>
                                         </div>
+
+                                        {/* Source Unavailable Notice */}
+                                        {unavailableSummary && (
+                                            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-600/50 rounded-lg text-xs text-amber-900 dark:text-amber-200">
+                                                <strong>Source(s) Unavailable:</strong> {unavailableSummary}
+                                            </div>
+                                        )}
 
                                         {/* Domestic Warning Banner */}
                                         {isDomestic && (

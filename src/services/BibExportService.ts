@@ -3,7 +3,7 @@
  * Handles generation and download of .bib and APA files from batch results
  */
 
-import type { CheckResult } from './SearchService';
+import { formatUnavailableSourcesSummary, type CheckResult } from './SearchService';
 
 /**
  * Generate a combined .bib file content from multiple check results
@@ -139,10 +139,12 @@ export const downloadExcelFile = async (results: { ref: string; result?: CheckRe
             'Issues': '',
             'Retracted': '',
             'Predatory': '',
-            'Source': ''
+            'Source': '',
+            'Unavailable Sources': ''
         };
 
-        const status = !r.exists ? 'Not Found' 
+        const status = !r.exists
+                     ? (r.resolutionState === 'SOURCE_UNAVAILABLE' ? 'Source Unavailable' : 'Not Found')
                      : r.matchConfidence > 80 ? 'Verified'
                      : r.matchConfidence > 50 ? 'Partial Match'
                      : 'Mismatch / Error';
@@ -160,7 +162,8 @@ export const downloadExcelFile = async (results: { ref: string; result?: CheckRe
             'Issues': r.issues ? r.issues.join('; ') : '',
             'Retracted': r.retracted ? 'YES' : 'NO',
             'Predatory': r.predatory ? 'YES' : 'NO',
-            'Source': r.source || ''
+            'Source': r.source || '',
+            'Unavailable Sources': formatUnavailableSourcesSummary(r.sourceStatuses)
         };
     });
 
@@ -169,7 +172,7 @@ export const downloadExcelFile = async (results: { ref: string; result?: CheckRe
     worksheet['!cols'] = [
         { wch: 5 },   // No.
         { wch: 50 },  // Original Ref
-        { wch: 15 },  // Status
+        { wch: 18 },  // Status
         { wch: 40 },  // Found Title
         { wch: 30 },  // Found Authors
         { wch: 10 },  // Found Year
@@ -179,7 +182,8 @@ export const downloadExcelFile = async (results: { ref: string; result?: CheckRe
         { wch: 40 },  // Issues
         { wch: 12 },  // Retracted
         { wch: 12 },  // Predatory
-        { wch: 15 }   // Source
+        { wch: 15 },  // Source
+        { wch: 35 }   // Unavailable Sources
     ];
 
     const workbook = XLSX.utils.book_new();

@@ -1,8 +1,12 @@
 /**
  * Semantic Scholar API Service
  * Searches for papers using the Semantic Scholar Academic Graph API
- * Rate limit: 100 requests per 5 minutes without API key
+ * Rate limit: shared pool without API key (prone to HTTP 429); dedicated quota with x-api-key header.
  */
+
+import type { ServiceSearchOutcome } from './SourceStatus';
+
+export const S2_API_KEY_STORAGE_KEY = 'checkifexist_s2_api_key';
 
 export interface SemanticScholarResult {
     paperId: string;
@@ -29,13 +33,46 @@ interface SemanticScholarPaper {
     };
     url: string;
     citationCount?: number;
-    isRetracted?: boolean;
 }
 
 interface SemanticScholarResponse {
     total: number;
     data: SemanticScholarPaper[];
 }
+
+/**
+ * Resolve an optional Semantic Scholar API key without hardcoding secrets in the static client bundle.
+ * Priority: explicit argument > Node.js env (S2_API_KEY / SEMANTIC_SCHOLAR_API_KEY) >
+ * browser localStorage (user-supplied key) > Vite env (local self-hosting only).
+ */
+export const getSemanticScholarApiKey = (explicitKey?: string): string | undefined => {
+    if (explicitKey?.trim()) return explicitKey.trim();
+
+    // Node.js runtime (MCP server, CLI/evaluation scripts)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nodeEnv = (globalThis as any)?.process?.env;
+    const envKey: string | undefined = nodeEnv?.S2_API_KEY || nodeEnv?.SEMANTIC_SCHOLAR_API_KEY;
+    if (envKey?.trim()) return envKey.trim();
+
+    // Browser runtime (optional user-configured key stored locally)
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const stored = localStorage.getItem(S2_API_KEY_STORAGE_KEY);
+            if (stored?.trim()) return stored.trim();
+        }
+    } catch {
+        // Ignore storage access errors
+    }
+
+    // Local Vite dev/self-hosted builds (never commit keys to public repos)
+    const viteKey: string | undefined = typeof import.meta !== 'undefined'
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ? (import.meta as any).env?.VITE_S2_API_KEY
+        : undefined;
+    if (viteKey?.trim()) return viteKey.trim();
+
+    return undefined;
+};
 
 /**
  * Simple title similarity for best-match selection
@@ -55,28 +92,44 @@ const titleSimilarity = (a: string, b: string): number => {
 };
 
 /**
- * Search Semantic Scholar for a paper by title
- * @param title - The paper title to search for
- * @param expectedYear - Optional expected year to prefer the correct version (preprint vs published)
- * @returns The best matching paper or null
+ * Search Semantic Scholar for a paper by title, returning both the best match and explicit API status.
+ * Note: Semantic Scholar Academic Graph API does not offer an `isRetracted` field; retraction alerts
+ * are obtained from CrossRef (`update-to` / `is-retracted-by`) and OpenAlex (`is_retracted`), plus
+ * title-based heuristics here.
  */
-export const searchSemanticScholar = async (title: string, expectedYear?: string): Promise<SemanticScholarResult | null> => {
+export const searchSemanticScholarWithStatus = async (
+    title: string,
+    expectedYear?: string,
+    apiKey?: string
+): Promise<ServiceSearchOutcome<SemanticScholarResult>> => {
     try {
         const encodedQuery = encodeURIComponent(title);
-        const fields = 'paperId,title,authors,year,venue,externalIds,url,citationCount,isRetracted';
+        const fields = 'paperId,title,authors,year,venue,externalIds,url,citationCount';
         const apiUrl = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodedQuery}&limit=5&fields=${fields}`;
 
-        const response = await fetch(apiUrl, {
-            headers: {
-                'Accept': 'application/json'
-            }
-        });
+        const headers: Record<string, string> = {
+            'Accept': 'application/json'
+        };
+        const resolvedApiKey = getSemanticScholarApiKey(apiKey);
+        if (resolvedApiKey) {
+            headers['x-api-key'] = resolvedApiKey;
+        }
+
+        const response = await fetch(apiUrl, { headers });
 
         if (!response.ok) {
             if (response.status === 429) {
-                console.warn('Semantic Scholar rate limit reached');
+                console.warn('Semantic Scholar rate limit reached (HTTP 429)');
+                return {
+                    data: null,
+                    status: { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' }
+                };
             }
-            return null;
+            console.warn(`Semantic Scholar API error (HTTP ${response.status})`);
+            return {
+                data: null,
+                status: { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` }
+            };
         }
 
         const data: SemanticScholarResponse = await response.json();
@@ -105,23 +158,51 @@ export const searchSemanticScholar = async (title: string, expectedYear?: string
             }
 
             return {
-                paperId: bestPaper.paperId,
-                title: bestPaper.title,
-                authors: bestPaper.authors.map(a => a.name),
-                year: bestPaper.year,
-                venue: bestPaper.venue || '',
-                externalIds: bestPaper.externalIds,
-                url: bestPaper.url || `https://www.semanticscholar.org/paper/${bestPaper.paperId}`,
-                citationCount: bestPaper.citationCount,
-                isRetracted: bestPaper.isRetracted || bestPaper.title.toLowerCase().includes('retract') || bestPaper.title.toLowerCase().includes('withdraw')
+                data: {
+                    paperId: bestPaper.paperId,
+                    title: bestPaper.title,
+                    authors: (bestPaper.authors || []).map(a => a.name),
+                    year: bestPaper.year,
+                    venue: bestPaper.venue || '',
+                    externalIds: bestPaper.externalIds,
+                    url: bestPaper.url || `https://www.semanticscholar.org/paper/${bestPaper.paperId}`,
+                    citationCount: bestPaper.citationCount,
+                    isRetracted: bestPaper.title.toLowerCase().includes('retract') || bestPaper.title.toLowerCase().includes('withdraw')
+                },
+                status: { status: 'ok', httpStatus: response.status }
             };
         }
 
-        return null;
+        return {
+            data: null,
+            status: { status: 'not_found', httpStatus: response.status }
+        };
     } catch (error) {
         console.error('Semantic Scholar search failed:', error);
-        return null;
+        return {
+            data: null,
+            status: {
+                status: 'error',
+                message: error instanceof Error ? error.message : 'Network error'
+            }
+        };
     }
+};
+
+/**
+ * Search Semantic Scholar for a paper by title
+ * @param title - The paper title to search for
+ * @param expectedYear - Optional expected year to prefer the correct version (preprint vs published)
+ * @param apiKey - Optional Semantic Scholar API key
+ * @returns The best matching paper or null
+ */
+export const searchSemanticScholar = async (
+    title: string,
+    expectedYear?: string,
+    apiKey?: string
+): Promise<SemanticScholarResult | null> => {
+    const outcome = await searchSemanticScholarWithStatus(title, expectedYear, apiKey);
+    return outcome.data;
 };
 
 /**

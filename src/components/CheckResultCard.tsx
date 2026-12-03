@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { DOMESTIC_TRANSLATED_TOOLTIP, type CheckResult } from '../services/SearchService';
+import {
+    DOMESTIC_TRANSLATED_TOOLTIP,
+    SOURCE_UNAVAILABLE_TOOLTIP,
+    formatUnavailableSourcesSummary,
+    type CheckResult
+} from '../services/SearchService';
 import { CheckCircle, XCircle, ExternalLink, Search, Copy, Check, AlertTriangle, Edit2 } from 'lucide-react';
 
 interface Props {
@@ -23,7 +28,7 @@ const SourceBadge: React.FC<{ source: CheckResult['source']; fallback?: CheckRes
         'Arxiv': 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
         'DBLP': 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
         'NotFound':
-            resolutionState === 'WARNING_DOMESTIC_TRANSLATED'
+            resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || resolutionState === 'SOURCE_UNAVAILABLE'
                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800/80 dark:text-slate-300/90'
     };
@@ -38,8 +43,16 @@ const SourceBadge: React.FC<{ source: CheckResult['source']; fallback?: CheckRes
                     WARNING_DOMESTIC_TRANSLATED
                 </span>
             )}
+            {resolutionState === 'SOURCE_UNAVAILABLE' && (
+                <span
+                    className="text-[11px] px-2 py-0.5 rounded-full font-mono font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 cursor-help"
+                    title={SOURCE_UNAVAILABLE_TOOLTIP}
+                >
+                    SOURCE_UNAVAILABLE
+                </span>
+            )}
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${colors[source] || colors.NotFound}`}>
-                {source}
+                {resolutionState === 'SOURCE_UNAVAILABLE' ? 'Unavailable' : source}
             </span>
             {fallback && (
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${colors[fallback]}`}>
@@ -131,8 +144,14 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
     const [activeTab, setActiveTab] = useState<'apa'|'mla'|'iso690'|'bibtex'>('apa');
     const [isEditing, setIsEditing] = useState(false);
 
+    const isSourceUnavailable =
+        !result?.exists && result?.resolutionState === 'SOURCE_UNAVAILABLE';
+
+    const unavailableSummary = formatUnavailableSourcesSummary(result?.sourceStatuses);
+
     const isDomesticWarning =
         !result?.exists &&
+        !isSourceUnavailable &&
         (result?.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' ||
             result?.domesticFlags?.isSuspectedChineseOrDomestic);
 
@@ -140,7 +159,7 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
         ? 'border-red-400 border-2 dark:border-rose-500/40'
         : result?.predatory
         ? 'border-orange-400 border-2 dark:border-orange-500/40'
-        : isDomesticWarning
+        : isDomesticWarning || isSourceUnavailable
         ? 'border-amber-400 border-2 dark:border-amber-500/40'
         : 'border-slate-200 dark:border-slate-700/60';
 
@@ -167,6 +186,16 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                     <span className="text-xs font-bold">Mismatch / Error</span>
                                 </div>
                             )
+                        ) : isSourceUnavailable ? (
+                            <div
+                                className="flex items-center text-amber-600 dark:text-amber-400 space-x-1.5 cursor-help"
+                                title={result.resolutionTooltip || SOURCE_UNAVAILABLE_TOOLTIP}
+                            >
+                                <AlertTriangle size={16} />
+                                <span className="text-xs font-bold">
+                                    Sources Unavailable
+                                </span>
+                            </div>
                         ) : isDomesticWarning ? (
                             <div
                                 className="flex items-center text-amber-600 dark:text-amber-400 space-x-1.5 cursor-help"
@@ -239,13 +268,19 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                 ? 'bg-red-50/50 dark:bg-rose-500/5'
                                 : result.exists
                                 ? 'bg-green-50/50 dark:bg-emerald-500/5'
-                                : isDomesticWarning
+                                : isDomesticWarning || isSourceUnavailable
                                 ? 'bg-amber-50/60 dark:bg-amber-500/10'
                                 : 'bg-red-50/30 dark:bg-rose-500/5'
                         }`}
                     >
                         <div className="text-xs font-semibold text-slate-400 uppercase mb-2">
-                            {result.exists ? 'Found Reference' : isDomesticWarning ? 'Domestic / Translated Reference Notice' : 'Result'}
+                            {result.exists
+                                ? 'Found Reference'
+                                : isSourceUnavailable
+                                ? 'Source Availability Notice'
+                                : isDomesticWarning
+                                ? 'Domestic / Translated Reference Notice'
+                                : 'Result'}
                         </div>
 
                         {result.exists ? (
@@ -373,7 +408,19 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                     </div>
                                 )}
 
-                                {isDomesticWarning ? (
+                                {isSourceUnavailable ? (
+                                    <div
+                                        className="p-3 bg-amber-100/90 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600/50 rounded-lg text-amber-900 dark:text-amber-200 space-y-1.5"
+                                        title={result.resolutionTooltip || SOURCE_UNAVAILABLE_TOOLTIP}
+                                    >
+                                        <div className="flex items-start space-x-2">
+                                            <AlertTriangle size={18} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                            <p className="text-xs font-semibold leading-relaxed">
+                                                {result.resolutionTooltip || SOURCE_UNAVAILABLE_TOOLTIP}
+                                            </p>
+                                        </div>
+                                    </div>
+                                ) : isDomesticWarning ? (
                                     <div
                                         className="p-3 bg-amber-100/90 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600/50 rounded-lg text-amber-900 dark:text-amber-200 space-y-1.5"
                                         title={result.resolutionTooltip || DOMESTIC_TRANSLATED_TOOLTIP}
@@ -386,9 +433,19 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                         </div>
                                     </div>
                                 ) : (
-                                    <p className="text-sm text-slate-600 dark:text-slate-300/90">
-                                        No matching reference found in CrossRef, Semantic Scholar, OpenAlex, DBLP, or arXiv.
-                                    </p>
+                                    <div className="space-y-2">
+                                        <p className="text-sm text-slate-600 dark:text-slate-300/90">
+                                            No matching reference found in responding sources (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv).
+                                        </p>
+                                        {unavailableSummary && (
+                                            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-600/40 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex items-start space-x-2">
+                                                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                                <span>
+                                                    <strong>Source(s) unavailable during check:</strong> {unavailableSummary}. Absence could not be confirmed across all databases.
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
 
                                 {/* Search fallbacks */}

@@ -5,6 +5,8 @@
  * Used as a FALLBACK source alongside arXiv.
  */
 
+import type { ServiceSearchOutcome } from './SourceStatus';
+
 export interface DblpResult {
     key: string;         // DBLP internal key
     title: string;
@@ -67,12 +69,12 @@ const normalizeAuthors = (authorData: any): string[] => {
 };
 
 /**
- * Search DBLP for a paper by title.
- * @param title - The paper title to search for
- * @param expectedYear - Optional expected year to prefer the correct version
- * @returns The best matching paper or null
+ * Search DBLP for a paper by title, returning both the best match and explicit API status.
  */
-export const searchDblp = async (title: string, expectedYear?: string): Promise<DblpResult | null> => {
+export const searchDblpWithStatus = async (
+    title: string,
+    expectedYear?: string
+): Promise<ServiceSearchOutcome<DblpResult>> => {
     try {
         const encodedQuery = encodeURIComponent(title);
         const apiUrl = `https://dblp.org/search/publ/api?q=${encodedQuery}&format=json&h=5`;
@@ -80,15 +82,25 @@ export const searchDblp = async (title: string, expectedYear?: string): Promise<
         const response = await fetch(apiUrl);
 
         if (!response.ok) {
+            if (response.status === 429) {
+                console.warn('DBLP API rate limit reached (HTTP 429)');
+                return {
+                    data: null,
+                    status: { status: 'rate_limited', httpStatus: 429, message: 'Rate limit reached' }
+                };
+            }
             console.warn(`DBLP API returned ${response.status}`);
-            return null;
+            return {
+                data: null,
+                status: { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` }
+            };
         }
 
         const data = await response.json();
         const hits = data?.result?.hits?.hit;
 
         if (!hits || !Array.isArray(hits) || hits.length === 0) {
-            return null;
+            return { data: null, status: { status: 'not_found', httpStatus: response.status } };
         }
 
         // Pick the best match by title similarity + year preference
@@ -120,7 +132,9 @@ export const searchDblp = async (title: string, expectedYear?: string): Promise<
         }
 
         const info = bestHit.info;
-        if (!info?.title) return null;
+        if (!info?.title) {
+            return { data: null, status: { status: 'not_found', httpStatus: response.status } };
+        }
 
         const hitTitle = info.title.replace(/\.\s*$/, '');
         const authors = normalizeAuthors(info.authors?.author);
@@ -131,20 +145,37 @@ export const searchDblp = async (title: string, expectedYear?: string): Promise<
         const eeUrl = Array.isArray(info.ee) ? info.ee[0] : (info.ee || '');
 
         return {
-            key: info.key || bestHit['@id'] || '',
-            title: hitTitle,
-            authors,
-            year,
-            venue: info.venue || '',
-            type: info.type || '',
-            doi,
-            url: info.url || `https://dblp.org/rec/${info.key || ''}`,
-            eeUrl: eeUrl || ''
+            data: {
+                key: info.key || bestHit['@id'] || '',
+                title: hitTitle,
+                authors,
+                year,
+                venue: info.venue || '',
+                type: info.type || '',
+                doi,
+                url: info.url || `https://dblp.org/rec/${info.key || ''}`,
+                eeUrl: eeUrl || ''
+            },
+            status: { status: 'ok', httpStatus: response.status }
         };
     } catch (error) {
         console.error('DBLP search failed:', error);
-        return null;
+        return {
+            data: null,
+            status: { status: 'error', message: error instanceof Error ? error.message : 'Network error' }
+        };
     }
+};
+
+/**
+ * Search DBLP for a paper by title.
+ * @param title - The paper title to search for
+ * @param expectedYear - Optional expected year to prefer the correct version
+ * @returns The best matching paper or null
+ */
+export const searchDblp = async (title: string, expectedYear?: string): Promise<DblpResult | null> => {
+    const outcome = await searchDblpWithStatus(title, expectedYear);
+    return outcome.data;
 };
 
 // ===== CITATION FORMATTERS =====
