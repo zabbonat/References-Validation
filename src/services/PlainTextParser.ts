@@ -4,7 +4,8 @@
  * into structured metadata for batch validation.
  */
 
-import { cleanTitleForAPISearch } from '../utils/referenceHeuristics';
+import { cleanTitleForAPISearch, detectDomesticReferenceHeuristics } from '../utils/referenceHeuristics';
+import { parsePlainTextRef as parseOtherRef, parseGeneric as parseOtherGeneric } from './LegacyPlainTextParser';
 
 export interface ParsedPlainTextRef {
     raw: string;
@@ -357,7 +358,7 @@ export const parseVancouverStyle = (ref: string): ParsedPlainTextRef | null => {
 /**
  * Generic fallback parser — tries to extract at least title and year
  */
-export const parseGeneric = (ref: string): ParsedPlainTextRef => {
+const parseGenericDomestic = (ref: string): ParsedPlainTextRef => {
     const result: ParsedPlainTextRef = { raw: ref };
     result.refNumber = extractRefNumber(ref);
     result.doi = extractDOI(ref);
@@ -445,13 +446,27 @@ export const parseGeneric = (ref: string): ParsedPlainTextRef => {
 /**
  * Parse a single plain-text reference, trying multiple format parsers
  */
-export const parsePlainTextRef = (ref: string): ParsedPlainTextRef => {
+const parsePlainTextRefDomestic = (ref: string): ParsedPlainTextRef => {
     // Try parsers in order of specificity
-    return parseChineseStyle(ref) 
+    return parseChineseStyle(ref)
         || parseAPAStyle(ref)
         || parseVancouverStyle(ref)
-        || parseGeneric(ref);
+        || parseGenericDomestic(ref);
 };
+
+// References the Chinese-reference checks recognise keep the parser above,
+// written together with those checks. The others use the parser of the
+// evaluated version: the sentence splitter above also cuts at "?" and "!", so
+// "How Chronic Is Polypharmacy in Old Age? A Longitudinal Study" lost its
+// subtitle, and a venue could be read as the title of a reference.
+const isDomestic = (ref: string): boolean =>
+    detectDomesticReferenceHeuristics(ref).isSuspectedChineseOrDomestic;
+
+export const parsePlainTextRef = (ref: string): ParsedPlainTextRef =>
+    isDomestic(ref) ? parsePlainTextRefDomestic(ref) : parseOtherRef(ref);
+
+export const parseGeneric = (ref: string): ParsedPlainTextRef =>
+    isDomestic(ref) ? parseGenericDomestic(ref) : parseOtherGeneric(ref);
 
 /**
  * Parse multiple plain-text references (one per line)

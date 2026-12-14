@@ -27,6 +27,8 @@ const SourceBadge: React.FC<{ source: CheckResult['source']; fallback?: CheckRes
         'OpenAlex': 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
         'Arxiv': 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
         'DBLP': 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
+        'DataCite': 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300',
+        'Web': 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200',
         'NotFound':
             resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || resolutionState === 'SOURCE_UNAVAILABLE'
                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
@@ -186,6 +188,16 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                     <span className="text-xs font-bold">Mismatch / Error</span>
                                 </div>
                             )
+                        ) : result.reason === 'merged_entries' || result.reason === 'not_a_reference' ? (
+                            <div className="flex items-center text-slate-600 dark:text-slate-300 space-x-1">
+                                <AlertTriangle size={16} />
+                                <span className="text-xs font-bold">Extraction problem</span>
+                            </div>
+                        ) : result.reason === 'web_resource' ? (
+                            <div className="flex items-center text-slate-600 dark:text-slate-300 space-x-1">
+                                <AlertTriangle size={16} />
+                                <span className="text-xs font-bold">Web resource: check link</span>
+                            </div>
                         ) : isSourceUnavailable ? (
                             <div
                                 className="flex items-center text-amber-600 dark:text-amber-400 space-x-1.5 cursor-help"

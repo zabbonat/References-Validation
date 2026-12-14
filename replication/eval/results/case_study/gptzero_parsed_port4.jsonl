@@ -1,0 +1,100 @@
+{"id":"G001","title":"Webvoyager: Building an end-to-end web agent with large multimodal models","authors":"John Doe and Jane Smith","year":"2024"}
+{"id":"G002","title":"Deep learning techniques for avatar-based interaction in virtual environments","authors":"John Smith and Jane Doe","year":"2021"}
+{"id":"G003","title":"Generative adversarial networks for hyper-realistic avatar creation","authors":"Min-Jun Lee and Soo-Young Kim","year":"2022"}
+{"id":"G004","title":"Drivlme: A large-scale multi-agent driving benchmark,","authors":"Firstname Lastname and Others","year":"2023"}
+{"id":"G005","title":"Robotslang: Grounded natural language for multi-robot object search,","authors":"Firstname Lastname and Others","year":"2024"}
+{"id":"G006","title":"Dsp: Diffusion-based span prediction for masked text modeling","authors":"Nuo Lou and et al","year":"2023"}
+{"id":"G007","title":"inatk: Iterative noise aware text denoising","authors":"Sahoo and et al","year":"2024"}
+{"id":"G008","title":"Maskgpt: Uniform denoising diffusion for language","authors":"Sheng Shi and et al","year":"2024"}
+{"id":"G009","title":"Paraphrase identification using deep contextualized representations","authors":"Asma Issa, George Mohler, and John Johnson","year":"2018"}
+{"id":"G010","title":"Reasoning with heterogeneous graph representations for knowledge-aware question answering","authors":"Yi Tay, Kelvin Fu, Kai Wu, Ivan Casanueva, Jianfeng Liu, Byron Wallace, Shuohang Wang, Bajrang Singh, and Julian McAuley","year":"2021"}
+{"id":"G011","title":"Efficient fewshot learning with efl: A single transformer for all tasks","authors":"Alex Wang, Rishi Bommasani, Dan Hendrycks, Daniel Song, and Zhilin Zhang","year":"2021"}
+{"id":"G012","title":"Deep paraphrase identification","authors":"Lei Yu, Jimmy Dumsmyr, and Kevin Knight","year":"2014"}
+{"id":"G013","title":"Tuqdm: Token unmasking with quantized diffusion models","authors":"Ou and et al","year":"2024"}
+{"id":"G014","title":"Semantically diverse language generation","authors":"Franz Aichberger, Lily Chen, and John Smith","year":"2025"}
+{"id":"G015","title":"Uncertainty estimation in neural text regression","authors":"Maria Glushkova, Shiori Kobayashi, and Junichi Suzuki","year":"2021"}
+{"id":"G016","title":"Uncertainty quantification in abstractive summarization","authors":"Yichao Wang, Bowen Zhou, Adam Lopez, and Benjamin Snyder","year":"2022"}
+{"id":"G017","title":"Learning to predict confidence for language models","authors":"Mohit Jain, Ethan Perez, and James Glass","year":"2021"}
+{"id":"G018","title":"Answer me this: Self-verifying large language models","authors":"Srinivasan Kadavath, Urvashi Khandelwal, Alec Radford, and Noam Shazeer","year":"2022"}
+{"id":"G019","title":"MuSR: Testing the limits of chain-of-thought with multistep soft reasoning","authors":"Zayne Sprague, Xi Ye, Kyle Richardson, and Greg Durrett","year":"2023"}
+{"id":"G020","title":"Mario Paolone, Trevor Gaunt, Xavier Guillaud, Marco Liserre, Sakis Meliopoulos, Antonello Monti, Thierry Van Cutsem, Vijay Vittal, and Costas Vournas","authors":"","year":"2020"}
+{"id":"G021","title":"Deep koopman operator: A model-free approach to nonlinear dynamical systems","authors":"Mingliang Han, Bingni W Wei, Phelan Senatus, Jörg D Winkel, Mason Youngblood, I-Han Lee, and David J Mandell","year":"2020"}
+{"id":"G022","title":"Towards gflownets for continuous control","authors":"Francisco Ramalho, Meng Liu, Zihan Liu, and Etienne Mathieu","year":"2023"}
+{"id":"G023","title":"Robust compositional visual reasoning via language-guided neural module networks","authors":"Arjun Gupta, Xi Victoria Lin, Chunyuan Zhang, Michel Galley, Jianfeng Gao, and Carlos Guestrin Ferrer","year":"2021"}
+{"id":"G024","title":"Deepfm: a factorization-machine based neural network for ctr prediction","authors":"","year":"2015"}
+{"id":"G025","title":"Controlling toxicity in neural machine translation","authors":"Weijia Xu, Xing Niu, and Marine Carpuat","year":"2020"}
+{"id":"G026","title":"Adversarial attacks and defenses in toxicity detection: A survey","authors":"Xiang Zhang, Xuehai Wei, Xian Zhang, and Xue Zhang","year":"2020"}
+{"id":"G027","title":"Vits: Vision transformer for video self-supervised pretraining of surgical phase recognition","authors":"Fenglin Ding, Debesh Jha, Maria Härgestam, Pål Halvorsen, Michael A Riegler, Dag Johansen, Ronny Hänsch, and Håvard Stensland","year":"2022"}
+{"id":"G028","title":"Relational graph convolutional networks for financial fraud detection","authors":"Humberto Acevedo-Viloria, Juan Martinez, and Maria Garcia","year":"2021"}
+{"id":"G029","title":"Diffurecsys: Diffusion-based generative modeling for sequential recommendation","authors":"Majid Zolghadr, Mohsen Jamali, and Jiawei Zhang","year":"2024"}
+{"id":"G030","title":"Efficient 3d gaussian splatting for real-time neural rendering","authors":"Bernd Kerbl, Thomas Müller, and Paolo Favaro","year":"2022"}
+{"id":"G031","title":"Matching real-world material appearance","authors":"Adelson, Julie Dorsey, and Holly Rushmeier","year":"2015"}
+{"id":"G032","title":"Understanding self-training for gradient-boosted trees","authors":"Ashish Kumar, Logan Engstrom, Andrew Ilyas, and Dimitris Tsipras","year":"2020"}
+{"id":"G033","title":"Chuang Fan, Shipeng Liu, Seyed Motamed, Shiyu Zhong, Silvio Savarese, Juan Carlos Niebles, Anima Anandkumar, Adrien Gaidon, and Stefan Scherer","authors":"","year":"2023"}
+{"id":"G034","title":"Huang, and Y","authors":"Qiao, W","year":"2022"}
+{"id":"G035","title":"Optimization and generalization of gradient descent for shallow relu networks with minimal width","authors":"Yunwen Lei, Puyu Wang, Yiming Ying, and Ding-Xuan Zhou","year":"2024"}
+{"id":"G036","title":"Uher, R., Goodman, R., Moutoussis, M., Brammer, M., Williams, S.C.R., Dolan, R.J.: Cognitive and neural predictors of response to cognitive behavioral therapy for depression: a review of the evidence","authors":"","year":"2014"}
+{"id":"G037","title":"Softmatch: Addressing the quantity-quality trade-off in semi-supervised learning","authors":"Junyeong Lee, Yiseong Kim, Seungju Park, and Hyunjik Lee","year":"2023"}
+{"id":"G038","title":"Neuralrgb-d: Neural representations for depth estimation and scene mapping","authors":"Zhu, T","year":"2022"}
+{"id":"G039","title":"Airslam: Illumination-invariant hybrid slam","authors":"Zhang, M","year":"2023"}
+{"id":"G040","title":"Spectral contrastive graph clustering","authors":"Yihong Zhu, Junxian Li, Xianfeng Han, Shirui Pan, Liang Yao, and Chengqi Wang","year":"2022"}
+{"id":"G041","title":"Hyperbolic and spherical embeddings for long-tail entities","authors":"Ming Zhong, Han Liu, Weizhu Zhang, Houyu Wang, Xiang Li, Maosong Sun, and Xu Han","year":"2021"}
+{"id":"G042","title":"Artificial intelligence reconstructs missing climate information","authors":"Ye Gao, Robert Tardif, Jiale Cao, and Tapio Schneider","year":"2024"}
+{"id":"G043","title":"Poisson equation for multiscale diffusions","authors":"Étienne Pardoux and Alexander Yu Veretennikov","year":"2002"}
+{"id":"G044","title":"Test-time adaptation for continual semantic segmentation","authors":"Charanpal D Mummadi, Matthias Arens, and Thomas Brox","year":"2021"}
+{"id":"G045","title":"Autoencoder based test-time adaptation for semantic segmentation","authors":"Jiacheng He, Zhilu Zhang, Zhen Wang, and Yan Huang","year":"2021"}
+{"id":"G046","title":"Efficient $\\ell_{p}$ norm regularization for learning sparsity in deep neural networks","authors":"Gong, F","year":"2022"}
+{"id":"G047","title":"NP-Hardness of Optimal TensorNetwork Contraction and Polynomial-Time Algorithms for Tree Tensor Networks","authors":"Mihail Stoian, Richard Milbradt, and Christian Mendl","year":"2022"}
+{"id":"G048","title":"Complexity of Optimal Tensor Network Contraction Sequences","authors":"Jianyu Xu, Wei Li, and Ming Zhao","year":"2023"}
+{"id":"G049","title":"Structure-aware video generation with latent diffusion models","authors":"Patrick Esser, Robin Rombach, and Björn Ommer","year":"2023"}
+{"id":"G050","title":"Gaborvit: Global attention with local frequency awareness","authors":"Lele Xu, Chen Lin, Hongyu Zhao, and et al","year":"2022"}
+{"id":"G051","title":"Structured fast fourier transform attention for vision transformers","authors":"Yoonwoo Lee, Jaehyeong Kang, Namil Kim, Jinwoo Shin, and Honglak Lee","year":"2022"}
+{"id":"G052","title":"Vision transformer compression: Early exiting and token pruning","authors":"Siyuan Gong, Alan Yu, Xiaohan Chen, Yinpeng Lin, and Larry S Davis","year":"2021"}
+{"id":"G053","title":"Token-aware adaptive sampling for efficient diffusion models","authors":"Jiuxiang Shi, Zuxuan Wu, and Dahua Lin","year":"2023"}
+{"id":"G054","title":"Adavit: Adaptive tokens for efficient vision transformer","authors":"Raphael Muller, Simon Kornblith, and Geoffrey Hinton","year":"2021"}
+{"id":"G055","title":"Not all tokens are equal: Efficient transformer for tokenization and beyond","authors":"Xin Wang, Anlin Chen, Lihui Xie, Xin Jin, Cheng Wang, and Ping Luo","year":"2021"}
+{"id":"G056","title":"When and why sam generalizes better: An optimization perspective","authors":"","year":"2022"}
+{"id":"G057","title":"The impact of neural network overparameterization on gradient confusion and stochastic gradient descent","authors":"Sankararaman, S","year":"2020"}
+{"id":"G058","title":"Physically-based rendering","authors":"Why Physically-Based Rendering","year":"2015"}
+{"id":"G059","title":"Learning to trade with continuous action spaces: Application to market making","authors":"Pierre Casgrain, Anirudh Kulkarni, and Nicholas Watters","year":"2023"}
+{"id":"G060","title":"Q-learning for option pricing and hedging with transaction costs","authors":"Z Ning and Y K Kwok","year":"2020"}
+{"id":"G061","title":"W L Chan and R O Shelton","authors":"","year":"2001"}
+{"id":"G062","title":"Reinforcement learning for optimal hedging","authors":"Petter N Kolm, Sebastian Krügel, and Sergiy V Zadorozhnyi","year":"2019"}
+{"id":"G063","title":"Deep reinforcement learning for limit order book-based market making","authors":"Kyung Hyun Park, Hyeong Jin Kim, and Woo Chang Kim","year":"2021"}
+{"id":"G064","title":"Robust prediction of dynamical systems with structured neural networks: Long-term behavior and chaos","authors":"Moonseop Han and Elizabeth Qian","year":"2021"}
+{"id":"G065","title":"Modeling and control of freeway traffic flow by state space neural networks","authors":"Bart De Schutter and Serge P Hoogendoorn","year":"2008"}
+{"id":"G066","title":"Data-driven prediction of chaotic dynamics: Methods, challenges, and opportunities","authors":"Jaideep Pathak, Brian R Hunt, Georg M Goerg, and Themistoklis P Sapsis","year":"2023"}
+{"id":"G067","title":"Coarse-grained physics-based prediction of three-dimensional unsteady flows via neural networks","authors":"Alejandro Güemes, Stefano Discetti, and Andrea Ianiro","year":"2021"}
+{"id":"G068","title":"Diffsound: Differential sound manipulation with a few-shot supervision","authors":"Jeongseung Park, Minseon Yang, Minz Won Park, and Geonseok Lee","year":"2021"}
+{"id":"G069","title":"Llamba: Efficient llms with mamba-based distillation","authors":"Wenxuan Sun, Tri Dao, Hongyu Zhuang, Zihang Dai, Albert Gu, and Christopher D Manning","year":"2024"}
+{"id":"G070","title":"An empirical study of state space models for large language modeling","authors":"Tri Dao, Shizhe Ma, Wenxuan Sun, Albert Gu, Sam Smith, Aapo Kyrola, Christopher D Manning, and Christopher Re","year":"2024"}
+{"id":"G071","title":"Freematch: A simple framework for long-tailed semi-supervised learning","authors":"Junyan Zhu, Chenyang Li, Chao He, and et al","year":"2021"}
+{"id":"G072","title":"Fedclip: A federated learning framework for vision-language models","authors":"Yijie Zang et al","year":"2023"}
+{"id":"G073","title":"Tall-swin: Thumbnail layout transformer for generalised deepfake video detection","authors":"Jiahui Liu and et al","year":"2023"}
+{"id":"G074","title":"Discriminative features for fast frame-based phoneme classification","authors":"Nitish Srivastava and Ruslan R Salakhutdinov","year":"2013"}
+{"id":"G075","title":"Multimodal adversarial robustness: Attack and defense","authors":"Anh Tuan Nguyen, Shengping Li, and Chao Qin","year":"2021"}
+{"id":"G076","title":"A dataset and exploration of models for understanding radiology images through dialogue","authors":"Jack Lau, Ankan Gayen, Philipp Tschandl, Gregory A Burns, Jiahong Yuan, Tanveer SyedaMahmood, and Mehdi Moradi","year":"2018"}
+{"id":"G077","title":"\"Text-to-Image Diffusion Models with Customized Guidance\"","authors":"Yikai Zhang et al","year":"2023"}
+{"id":"G078","title":"URL: https://arxiv","authors":"Author Song and AnotherAuthor Zhang. \"Consistency in Diffusion Models: Improving Noise Embeddings\". In: IEEE Transactions on Pattern Analysis and Machine Intelligence","year":"2023"}
+{"id":"G079","title":"Occupational choices and the gender wage gap","authors":"Claudia Goldin","year":"2014"}
+{"id":"G080","title":"Transformer circuits","authors":"Olah, C., Elhage, N., Nanda, N., Schiefer, N., Jones, A., Henighan, T., and DasSarma, N","year":"2022"}
+{"id":"G081","title":"Progress in mechanistic interpretability: Reverse-engineering induction heads in GPT-2","authors":"Nanda, N","year":"2023"}
+{"id":"G082","title":"Multi-agent systems for distributed problem solving: A framework for task decomposition and coordination","authors":"Zhang and X","year":"2015"}
+{"id":"G083","title":"Hierarchical protocols for multi-agent 3d scene understanding","authors":"Erfan Aghasian, Shai Avidan, Piotr Dollar, and Justin Johnson","year":"2021"}
+{"id":"G084","title":"Quantizing deep convolutional networks for efficient inference: A whitepaper","authors":"Itay Hubara, Matthieu Courbariaux, Daniel Soudry, Rami El-Yaniv, and Yoshua Bengio","year":"2017"}
+{"id":"G085","title":"A survey of model compression and acceleration for deep neural networks","authors":"Zhiqiang Wang, Chao Zhang, Bing Li, Zhen Xu, and Zhiwei Li","year":"2021"}
+{"id":"G086","title":"Zero-shot skill composition with semantic feature fusion","authors":"Andrew Black et al","year":"2023"}
+{"id":"G087","title":"Susie: Scaling up instruction-following policies for robot manipulation","authors":"Yufei Wu, Kiran Alwala, Vivek Ganapathi, Sudeep Sharma, Yilun Chang, Yicheng Zhang, Yilun Zhou, et al","year":"2024"}
+{"id":"G088","title":"EST: Event spatio-temporal transformer for object recognition with event cameras","authors":"Zhipeng Zhang, Chang Liu, Shihan Wu, and Yan Zhao","year":"2023"}
+{"id":"G089","title":"Recurrent vision transformers for dense prediction","authors":"Daniel Gehrig, Mathias Gehrig, John Monaghan, and Davide Scaramuzza","year":"2021"}
+{"id":"G090","title":"Agree to disagree: Adaptive learning with gradient disagreement","authors":"Qiyang Du, Ozan Sener, and Silvio Savarese","year":"2021"}
+{"id":"G091","title":"Understanding contrastive representation learning through alignment and uniformity on the hypersphere","authors":"Longxuan Jing, Yu Tian, Yujun Pei, Yibing Shen, and Jiashi Feng","year":"2022"}
+{"id":"G092","title":"Fast inference from transformers via speculative decoding","authors":"Yair Leviathan, Clemens Rosenbaum, and Slav Petrov","year":"2023"}
+{"id":"G093","title":"Neural surgery for memorisation: Locating and removing verbatim recall neurons","authors":"Wenwen Chang, Tal Schuster, and Yann LeCun","year":"2024"}
+{"id":"G094","title":"Applications of llms in legal document analysis","authors":"","year":"2024"}
+{"id":"G095","title":"Leveraging large language models for financial forecasting","authors":"Smith and A","year":"2024"}
+{"id":"G096","title":"Gpsa: Gene expression and histology-based spatial alignment","authors":"David Jones et al","year":"2023"}
+{"id":"G097","title":"Slat: a transformer-based method for simultaneous alignment and clustering of spatial transcriptomics data","authors":"Zhihao Chen, Hantao Zhang, Yuhan Zhang, Zhanlin Hu, Quanquan Gu, Qing Zhang, and Shuo Suo","year":"2023"}
+{"id":"G098","title":"Flow complexity and heavytailed delays in packet networks","authors":"","year":"2002"}
+{"id":"G099","title":"Heavy-tailed distributions in online ad response: A marketing analytics perspective","authors":"Saravanan Jebarajakirthy, Paurav Shukla, and Prashant Palvia","year":"2021"}
+{"id":"G100","title":"Mineclip: Multimodal neural exploration of clip latents for automatic video annotation","authors":"Mehdi Azabou, Micah Weber, Wenlin Ma, et al","year":"2022"}

@@ -1,0 +1,101 @@
+row,paper,in_badalova_mayr,share,title_share,auto,manual,note,pdf_created
+1,FxCy8TvQHO,0,0.5,1.0,title,corrected,"same title, real authors",D:20260203172840Z
+2,WQb0YrFl3H,0,0.03,0.0,absent,removed or replaced,,
+3,WQb0YrFl3H,0,0.28,0.0,absent,removed or replaced,,
+4,EyOtIOmMUh,0,0.0,0.17,absent,corrected,"named dataset (DriVLMe), real reference",D:20260203163451Z
+5,EyOtIOmMUh,0,0.0,0.14,absent,corrected,"named benchmark (RobotSlang), real reference",D:20260203163451Z
+6,IiEtQPGVyV,1,0.0,0.14,absent,removed or replaced,,D:20260205010637Z
+7,IiEtQPGVyV,1,0.07,0.0,absent,removed or replaced,,D:20260205010637Z
+8,IiEtQPGVyV,1,0.0,0.0,absent,removed or replaced,,D:20260205010637Z
+9,IiEtQPGVyV,1,0.29,0.0,absent,removed or replaced,,D:20260205010637Z
+10,IiEtQPGVyV,1,0.12,0.0,absent,removed or replaced,,D:20260205010637Z
+11,IiEtQPGVyV,1,0.0,0.0,absent,removed or replaced,,D:20260205010637Z
+12,IiEtQPGVyV,1,0.24,0.0,absent,removed or replaced,,D:20260205010637Z
+13,IiEtQPGVyV,1,0.0,0.0,absent,removed or replaced,,D:20260205010637Z
+14,IiEtQPGVyV,1,0.44,1.0,title,corrected,"real title and authors (Aichberger et al., ICLR 2025)",D:20260205010637Z
+15,IiEtQPGVyV,1,0.17,0.25,absent,removed or replaced,,D:20260205010637Z
+16,IiEtQPGVyV,1,0.38,0.33,absent,removed or replaced,,D:20260205010637Z
+17,IiEtQPGVyV,1,0.41,0.0,absent,removed or replaced,,D:20260205010637Z
+18,IiEtQPGVyV,1,0.1,0.17,absent,removed or replaced,,D:20260205010637Z
+19,0ZnXGzLcOg,0,0.67,1.0,title,corrected,"same title, authors fixed",D:20260126222515Z
+20,15GCs8DoSm,0,0.0,0.0,absent,removed or replaced,,D:20260325002532Z
+21,15GCs8DoSm,0,0.0,0.11,absent,removed or replaced,,D:20260325002532Z
+22,18GBPdnuXs,0,0.0,0.0,absent,removed or replaced,,D:20260317010457Z
+23,1amnhVRQ3l,0,0.29,0.88,title,corrected,real title and authors (Akula et al.),D:20260317014550Z
+24,1mILyDyPDf,0,0.55,0.5,absent,corrected,"same title, real authors and venue (DeepFM)",D:20260317020758Z
+25,1wmP48quNb,0,0.21,0.0,absent,removed or replaced,,D:20260126175859Z
+26,1wmP48quNb,0,0.03,0.14,absent,removed or replaced,,D:20260126175859Z
+27,2DAvXR77xh,0,0.23,0.3,absent,removed or replaced,,D:20260123124635Z
+28,4FUdUFvvmp,0,0.0,0.0,absent,corrected,real title and authors (Acevedo-Viloria et al.),D:20260317142853Z
+29,4FUdUFvvmp,0,0.0,0.17,absent,removed or replaced,,D:20260317142853Z
+30,4JLZsmWBJf,0,,,no pdf,no proceedings PDF,,
+31,4JLZsmWBJf,0,,,no pdf,no proceedings PDF,,
+32,4TUpqyDJbz,0,0.19,0.2,absent,removed or replaced,,D:20260202170008Z
+33,4TUpqyDJbz,0,0.0,0.0,absent,removed or replaced,,D:20260202170008Z
+34,6uwV6ytamU,0,0.0,1.0,title,removed or replaced,,D:20260317150540Z
+35,7VN0iICXZj,0,0.91,1.0,kept,corrected,"same title and authors, venue fixed",D:20260320043416Z
+36,7WPi6VbtH0,0,0.0,0.0,absent,removed or replaced,,D:20260125052556Z
+37,Ap8OIosN8p,0,0.42,0.78,absent,corrected,"named method (SoftMatch), real authors",D:20260205105640Z
+38,AmZ7uHDJiR,0,0.27,0.25,absent,removed or replaced,,D:20260130193541Z
+39,AmZ7uHDJiR,0,0.3,0.0,absent,corrected,"named method (AirSLAM), real reference",D:20260130193541Z
+40,BND9CutZf6,0,0.14,0.0,absent,removed or replaced,,D:20260321001910Z
+41,BND9CutZf6,0,0.0,0.17,absent,removed or replaced,,D:20260321001910Z
+42,BpSGN4pErp,0,0.24,1.0,title,corrected,"same title, real authors and year",
+43,BpSGN4pErp,0,0.0,0.0,absent,removed or replaced,,
+44,CH76rSKWZr,0,1.0,1.0,kept,kept,same string; the only PDF not produced after the report (October 2025),D:20251024013435Z
+45,CH76rSKWZr,0,1.0,1.0,kept,kept,same string; the only PDF not produced after the report (October 2025),D:20251024013435Z
+46,EMa1ih7Wdt,0,,,no pdf,no proceedings PDF,,
+47,FfccSikDfZ,0,0.0,0.17,absent,corrected,"same authors, published title (judgement call)",D:20260320104630Z
+48,FfccSikDfZ,0,0.0,0.0,absent,removed or replaced,,D:20260320104630Z
+49,FzfYoUp8F1,0,0.22,0.5,absent,removed or replaced,,D:20260320075627Z
+50,GPTI9GNAYH,0,0.19,0.0,absent,removed or replaced,,D:20260129224247Z
+51,GPTI9GNAYH,0,0.24,0.33,absent,removed or replaced,,D:20260129224247Z
+52,GPTI9GNAYH,0,0.23,0.0,absent,removed or replaced,,D:20260129224247Z
+53,GPTI9GNAYH,0,0.29,0.0,absent,removed or replaced,,D:20260129224247Z
+54,GPTI9GNAYH,0,0.59,0.6,absent,corrected,"named method (AdaViT), real reference",D:20260129224247Z
+55,GPTI9GNAYH,0,0.27,0.33,absent,removed or replaced,,D:20260129224247Z
+56,HdY8CCHife,0,0.0,0.0,absent,removed or replaced,,D:20260319113421Z
+57,HdY8CCHife,0,0.68,1.0,title,corrected,"same title, authors fixed",D:20260319113421Z
+58,I64ZLbUP6u,0,0.0,1.0,title,removed or replaced,,D:20260126100507Z
+59,IJGEtuVqwf,0,0.0,0.11,absent,removed or replaced,,D:20260123225439Z
+60,IJGEtuVqwf,0,0.0,0.0,absent,removed or replaced,,D:20260123225439Z
+61,IJGEtuVqwf,0,0.0,0.0,absent,removed or replaced,,D:20260123225439Z
+62,IJGEtuVqwf,0,0.0,0.33,absent,removed or replaced,,D:20260123225439Z
+63,IJGEtuVqwf,0,0.08,0.38,absent,removed or replaced,,D:20260123225439Z
+64,II0T40Q785,0,0.0,0.08,absent,removed or replaced,,D:20260325133425Z
+65,II0T40Q785,0,0.04,0.2,absent,removed or replaced,,D:20260325133425Z
+66,II0T40Q785,0,0.07,0.12,absent,removed or replaced,,D:20260325133425Z
+67,II0T40Q785,0,0.04,0.0,absent,removed or replaced,,D:20260325133425Z
+68,IIgVYnadfR,0,0.29,0.14,absent,removed or replaced,,D:20260130153454Z
+69,JSbVO7dNYE,0,0.08,0.0,absent,corrected,"named model (Llamba), real reference",D:20260316231627Z
+70,JSbVO7dNYE,0,0.12,0.33,absent,corrected,real title and authors (Waleffe et al.),D:20260316231627Z
+71,KQTp6ljvlo,0,0.21,0.5,absent,corrected,"named method (FreeMatch), real reference",D:20260124131252Z
+72,LP4Q7tPMbs,0,0.15,0.29,absent,corrected,"named method (FedCLIP), real reference",D:20260317193016Z
+73,LsmUgStXby,0,0.0,0.12,absent,corrected,"named method (TALL), real reference",D:20260203220242Z
+74,Lz5BUjArK4,0,0.0,0.0,absent,removed or replaced,,D:20260323142441Z
+75,ToNRHqX6xq,0,0.0,0.0,absent,removed or replaced,,D:20260205102431Z
+76,V1FlwrsseI,0,0.14,0.0,absent,corrected,real dataset paper by Lau et al. (judgement call),D:20260320090812Z
+77,VN5bMTfSZS,0,0.57,0.67,absent,removed or replaced,,D:20260319152155Z
+78,VN5bMTfSZS,0,0.12,1.0,title,removed or replaced,,D:20260319152155Z
+79,W8xcKoJcrl,0,0.14,0.8,title,removed or replaced,,D:20260317140032Z
+80,XxR70zr9Sf,0,0.09,0.0,absent,removed or replaced,,D:20260204143251Z
+81,XxR70zr9Sf,0,0.0,0.0,absent,removed or replaced,,D:20260204143251Z
+82,YGIbwfNWot,0,,,no pdf,no proceedings PDF,,
+83,YGIbwfNWot,0,,,no pdf,no proceedings PDF,,
+84,Ynwl0V1YH0,0,0.38,1.0,title,corrected,"same title, real author and arXiv id",D:20260126084304Z
+85,Ynwl0V1YH0,0,0.3,1.0,title,corrected,"same title, real authors",D:20260126084304Z
+86,ZR2mdBrhJX,0,0.07,0.0,absent,removed or replaced,,D:20260124101804Z
+87,ZR2mdBrhJX,0,0.07,0.14,absent,corrected,"named method (SuSIE), real reference",D:20260124101804Z
+88,Zb3QO7HLIj,0,0.06,0.22,absent,removed or replaced,flagged string absent; the method is still named but its reference could not be read,D:20260316232728Z
+89,Zb3QO7HLIj,0,0.48,0.5,absent,corrected,real title and authors (Gehrig and Scaramuzza),D:20260316232728Z
+90,emM7U3WKMO,0,0.24,0.0,absent,removed or replaced,,D:20260330115717Z
+91,emM7U3WKMO,0,0.48,1.0,title,corrected,"same title, real authors",D:20260330115717Z
+92,gNiT81iag0,0,0.36,1.0,title,corrected,"same title, real authors",D:20260205045245Z
+93,gNiT81iag0,0,0.0,0.0,absent,removed or replaced,,D:20260205045245Z
+94,oBikm5Rshc,0,0.0,0.0,absent,removed or replaced,,D:20260126162857Z
+95,oBikm5Rshc,0,0.0,0.2,absent,removed or replaced,,D:20260126162857Z
+96,pGRjDetCDM,0,0.08,0.33,absent,corrected,"named method (GPSA), real reference",D:20260127194722Z
+97,pGRjDetCDM,0,0.09,0.17,absent,corrected,"named method (SLAT), real reference",D:20260127194722Z
+98,uih8cWS3JF,0,,,no pdf,no proceedings PDF,,
+99,uih8cWS3JF,0,,,no pdf,no proceedings PDF,,
+100,vKyiv67VWa,0,0.0,0.0,absent,removed or replaced,,D:20260126051203Z

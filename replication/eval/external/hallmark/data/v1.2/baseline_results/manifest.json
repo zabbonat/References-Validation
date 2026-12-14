@@ -1,0 +1,371 @@
+{
+  "version": "1.0",
+  "files": {
+    "bibtexupdater_dev_public.json": {
+      "sha256": "7da525ff0194203b8bd062a5830e4bf6f2c2f6bc4e449d4b0e389388463b8603",
+      "baseline": "bibtexupdater",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.8869412795793165
+    },
+    "bibtexupdater_raw_dev_public.jsonl": {
+      "sha256": "bfa01ad369fe974829002fef0e9296da847efaee8d07556b3ff75eb639009e09"
+    },
+    "bibtexupdater_raw_supplement_chatgpt_citations.jsonl": {
+      "sha256": "39244a8fcbb8bc1ba08dd64eb7ff6f347e195954f207c6a61309f26080b95348"
+    },
+    "bibtexupdater_test_public.json": {
+      "sha256": "1773cd3959f978c000d7b1b2073da3649bf2745578e91814202b6b038b9e7fe0",
+      "baseline": "bibtexupdater",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8913705583756344
+    },
+    "cascade_db_diagnosis_aggressive_dev_public.json": {
+      "sha256": "b4d821616857567383755fd666686c327b7065013b0010af194894306724485a",
+      "baseline": "cascade_db_diagnosis",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.9870340356564019,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "cascade_db_diagnosis_aggressive_stress_test.json": {
+      "sha256": "18b1324be7c62f966dc6889b010f7b062b486fd35353488a0d33c4ef0e930e50",
+      "baseline": "cascade_db_diagnosis",
+      "split": "stress_test",
+      "num_entries": 121,
+      "f1_hallucination": 0.9831932773109243
+    },
+    "cascade_db_diagnosis_aggressive_test_public.json": {
+      "sha256": "1903b17057edf2b44344bf0af23ab0ecce1e48784e63e001f0b8ac389f7cee27",
+      "baseline": "cascade_db_diagnosis",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.9829545454545454,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "cascade_db_diagnosis_dev_public.json": {
+      "sha256": "08607e4864e8bb1bb908b6e84ebc9a5ae973b90865384bd87ca35b30ec831425",
+      "baseline": "cascade_db_diagnosis",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.9849906191369605,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "cascade_db_diagnosis_stress_test.json": {
+      "sha256": "9d5a3f23888e22809ddf55b7d4270eca0c15fd7d1dfe4422fa28d6ed2ef5f09e",
+      "baseline": "cascade_db_diagnosis",
+      "split": "stress_test",
+      "num_entries": 121,
+      "f1_hallucination": 0.9826086956521739
+    },
+    "cascade_db_diagnosis_test_public.json": {
+      "sha256": "9ce7194067f33937b6bbbf1ce1303dd7669d5ec3b940044fb7ad06b508e43cd8",
+      "baseline": "cascade_db_diagnosis",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.980561555075594,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "doi_only_dev_public.json": {
+      "sha256": "705ccb12e9c0edeee6f930685bbb139b564413cd8190d564a8afc0859f38875f",
+      "baseline": "doi_only",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.3433029908972692,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "doi_only_test_public.json": {
+      "sha256": "3c97e6affe5883732f277dff2057b257a323641b7ece8318803607a5acba46a8",
+      "baseline": "doi_only",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.3113207547169811,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "harc_with_s2key_dev_public.json": {
+      "sha256": "79d7a33050e82e3609a1418641c189bcfe98c5c06b3f14270c9a08d62c4968a6",
+      "baseline": "harc",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.3354510800508259
+    },
+    "llm_agentic_btu_openai_dev_public.json": {
+      "sha256": "905e5c6cf995b12c3e7b37167f9a4ae57cdd101f8ad57d7b8d661dfe15e7456d",
+      "baseline": "llm_agentic_btu_openai",
+      "split": "dev_public",
+      "environment": {
+        "python_version": "3.13.0",
+        "platform": "macOS-26.3.1-x86_64-i386-64bit-Mach-O",
+        "timestamp": "2026-04-22T10:19:44.618539+00:00",
+        "hallmark_version": "0.1.0.post1.dev126+g6f6fdf0ce.d20260222"
+      },
+      "num_entries": 1119,
+      "f1_hallucination": 0.8262068965517242,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_agentic_btu_openai_test_public.json": {
+      "sha256": "0beed11106df61794b5f16352d0e04df1802f1f578ce664a3865e90e59231c83",
+      "baseline": "llm_agentic_btu_openai",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.884377758164166,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_agentic_btu_sonnet_4_6_dev_public.json": {
+      "sha256": "a57cb5f4e6bfce7d0a8292cd8dc611415749a7122e4ef70cd64c6a3e8b58e67e",
+      "baseline": "llm_agentic_btu_sonnet_4_6",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.8426183844011143,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_agentic_btu_sonnet_4_6_test_public.json": {
+      "sha256": "923808a35b27a8b1f75d9bec7500f06098f4433a392b37033661513c76179d90",
+      "baseline": "llm_agentic_btu_sonnet_4_6",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.9022687609075043,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_agentic_openai_dev_public.json": {
+      "sha256": "481c6287b2f60b664b1b2e03ee8740a5c2ab50f8b5a9fa7eabd17069e72b6b0b",
+      "baseline": "llm_agentic_openai",
+      "split": "dev_public",
+      "environment": {
+        "python_version": "3.13.0",
+        "platform": "macOS-26.3.1-x86_64-i386-64bit-Mach-O",
+        "timestamp": "2026-04-22T10:19:49.660129+00:00",
+        "hallmark_version": "0.1.0.post1.dev126+g6f6fdf0ce.d20260222"
+      },
+      "num_entries": 1119,
+      "f1_hallucination": 0.8201936376210235,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_agentic_openai_test_public.json": {
+      "sha256": "b361adb5003f699e57f578eec07dede8ccdf08c2dee653e3e0ebcef66fef6036",
+      "baseline": "llm_agentic_openai",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8323504633529907,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openai_dev_public.json": {
+      "sha256": "fc62cbc9e41e1c0c4e88d3e54caba3c884a31778d37bc3154f72424df5422cf3",
+      "baseline": "llm_openai",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7636909227306826,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openai_gpt54_dev_public.json": {
+      "sha256": "2d50cf0c07f05b96cf1473512287cd3ac5a16ff23e79c9bcfd79cf2683891c33",
+      "baseline": "llm_openai_gpt54",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7773144286905754,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openai_gpt54_test_public.json": {
+      "sha256": "320330299dd5a8f323d7cda83763d9a8fe06aebcab682eb3226a7d84675dcacb",
+      "baseline": "llm_openai_gpt54",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8148148148148148,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openai_test_public.json": {
+      "sha256": "762f28b06c47bfe678228a276ee0f796cb7bf5c6228a381dafff4ae80fed69c6",
+      "baseline": "llm_openai",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.7974910394265234,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_claude_opus_4_7_dev_public.json": {
+      "sha256": "dfc3588a7c8656b09ab3d7c7d6eb784e659d18e84d5ec1fe937db1872d81d600",
+      "baseline": "llm_openrouter_claude_opus_4_7",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.8897827835880933,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_claude_opus_4_7_test_public.json": {
+      "sha256": "492e274a352f23c8c15777d0f4747e4e9bc8bf14d9049f4fdd33ab5aee19d2d2",
+      "baseline": "llm_openrouter_claude_opus_4_7",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8907882241215574,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_claude_sonnet_4_6_dev_public.json": {
+      "sha256": "46375898c4e16006a892490bfc65ea8c928e74357c6ec2eb9375e76493c77dbf",
+      "baseline": "llm_openrouter_claude_sonnet_4_6",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.8944805194805195,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_claude_sonnet_4_6_test_public.json": {
+      "sha256": "de962b9f92ceddcde647d252d4508fea37ed9fd303a53c60bda7a5561837582a",
+      "baseline": "llm_openrouter_claude_sonnet_4_6",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.9083969465648855,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_deepseek_r1_dev_public.json": {
+      "sha256": "06184efdc6d842d505693338ff9fda01161f8c02444b9d4a4823ab6ba4fb2b10",
+      "baseline": "llm_openrouter_deepseek_r1",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7377838953888506,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_deepseek_r1_test_public.json": {
+      "sha256": "58c1f2ddc312bec451d0fe58da0b764bc846254344b59c9edb1c338ffca37db3",
+      "baseline": "llm_openrouter_deepseek_r1",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8106151990349818,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_deepseek_v3_dev_public.json": {
+      "sha256": "0df38423199bba014367528e41e6bd126427dbc618b9565f10ff5be49af38b1d",
+      "baseline": "llm_openrouter_deepseek_v3",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7229862475442044,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_deepseek_v3_test_public.json": {
+      "sha256": "4b9d6a9b24a1fec951dda66677ef27c43298fb9e09a84ff848ee6c2543527cd6",
+      "baseline": "llm_openrouter_deepseek_v3",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.7728758169934641,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_gemini_flash_dev_public.json": {
+      "sha256": "95cd7ff55e500d62c834fdd4b3019db2850d76a0dfee6f353d9b7334bb25cbcd",
+      "baseline": "llm_openrouter_gemini_flash",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.6276150627615064,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_gemini_flash_test_public.json": {
+      "sha256": "f759cf2f7fa2f2b282518bd82c5ff15324b5a5c9f5d1ee91b8fc04740b9b3201",
+      "baseline": "llm_openrouter_gemini_flash",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.6390243902439025,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_gemini_pro_dev_public.json": {
+      "sha256": "c848fc7d383587e7b0add206fcdee80f6d87de41f6bec09f2b63e1e00f5ca166",
+      "baseline": "llm_openrouter_gemini_pro",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.6227678571428572,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_gemini_pro_test_public.json": {
+      "sha256": "f259a510c418cd3361062be577459ed0997eb8755947a9913ec0e93ce6faf756",
+      "baseline": "llm_openrouter_gemini_pro",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.6096866096866097,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_llama_4_maverick_dev_public.json": {
+      "sha256": "486327bf555dc8c243e891735d31db3dae49684222571de3df167ffdff4cbf07",
+      "baseline": "llm_openrouter_llama_4_maverick",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7011278195488722,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_llama_4_maverick_test_public.json": {
+      "sha256": "fc96c9f27490a38cdfe4edce11a2406a24fd08361b5b818d2bf1b9e8f8181869",
+      "baseline": "llm_openrouter_llama_4_maverick",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.7250554323725056,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_mistral_dev_public.json": {
+      "sha256": "6b8f3388e98d51b376fe76bf04eda8b86232fd60f8d0751fcdcea4deba26178d",
+      "baseline": "llm_openrouter_mistral",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7372954349698535,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_mistral_test_public.json": {
+      "sha256": "749cb65b1fe96b909b315ee02d6dd1748d2d2da5cebdaeab19005eed421b7819",
+      "baseline": "llm_openrouter_mistral",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.736842105263158,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_qwen_dev_public.json": {
+      "sha256": "6bfa24704261a75b9acf6e86ce4a7014eb68414ca01d05a6f9db01769e3e6189",
+      "baseline": "llm_openrouter_qwen",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7391613361762616,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_qwen_max_dev_public.json": {
+      "sha256": "ebf7fd930d55ade9d0226a1f6f902825b394a5ba9f834a8a8af29e0ab5f75e22",
+      "baseline": "llm_openrouter_qwen_max",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.7362482369534556,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_openrouter_qwen_max_test_public.json": {
+      "sha256": "f241c0ddb5bb418d3c1b0e9ff669fffcffc4731d22ec67c473ed24a3ccef9ece",
+      "baseline": "llm_openrouter_qwen_max",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8009991673605329,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_openrouter_qwen_test_public.json": {
+      "sha256": "d29d7847ead56f2d7b4e114981eb82da89f2fd7ef92254a1ab5082b7e45a4b87",
+      "baseline": "llm_openrouter_qwen",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.7959527824620573,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    },
+    "llm_tool_augmented_dev_public.json": {
+      "sha256": "4c7f0660a9a3363a6cf9f8a6f1b533ce96f43392ba7bb4ed24dfa9f58584646d",
+      "baseline": "llm_tool_augmented",
+      "split": "dev_public",
+      "num_entries": 1119,
+      "f1_hallucination": 0.8529945553539019,
+      "split_sha256": "8cfb4a95ccac59624e03b07199368e7a61b124f426b661174757e38eacbde4ea"
+    },
+    "llm_tool_augmented_dev_public.jsonl": {
+      "sha256": "83848c551b01dbce5d39d2d9a88742e79667ef3d5beedd7b1d2cbc3b29313ff4"
+    },
+    "llm_tool_augmented_test_public.json": {
+      "sha256": "1581f68a479e4af8212a95b6b62407d4454c826c67dc83b0a6d3640e0af4f6ed",
+      "baseline": "llm_tool_augmented",
+      "split": "test_public",
+      "num_entries": 831,
+      "f1_hallucination": 0.8541468064823642,
+      "split_sha256": "e42ef2cbe2b5550768c191f0526d9c75935adda5fd630dba8724e479975907d1"
+    }
+  },
+  "environment": {
+    "python_version": "3.13.0",
+    "platform": "macOS-26.3.1-x86_64-i386-64bit-Mach-O",
+    "timestamp": "2026-05-05T09:49:37.974747+00:00",
+    "hallmark_version": "0.1.0.post1.dev205+gb1b6f972c"
+  }
+}
