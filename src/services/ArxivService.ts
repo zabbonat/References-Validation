@@ -8,6 +8,7 @@
  */
 
 import type { ServiceSearchOutcome, SourceQueryStatus } from './SourceStatus';
+import { getBrowserCorsProxyUrl } from './ProxyConfig';
 
 export interface ArxivResult {
     id: string;          // arXiv ID (e.g., "2301.12345")
@@ -176,9 +177,14 @@ const fetchArxivXmlWithStatus = async (apiUrl: string): Promise<{ xml: string | 
     let lastError: string | undefined;
     let shouldTryBrowserProxies = false;
 
-    // 1. Direct request to export.arxiv.org
+    const browserProxyBase = getBrowserCorsProxyUrl();
+    const primaryUrl = browserProxyBase
+        ? `${browserProxyBase}/arxiv?${new URL(apiUrl).searchParams.toString()}`
+        : apiUrl;
+
+    // 1. Primary request (dedicated Cloudflare Worker CORS proxy in browsers; direct export.arxiv.org in Node.js)
     try {
-        const response = await fetchWithTimeout(apiUrl, ARXIV_DIRECT_TIMEOUT_MS);
+        const response = await fetchWithTimeout(primaryUrl, ARXIV_DIRECT_TIMEOUT_MS);
         lastHttpStatus = response.status;
         if (response.status === 429) {
             console.warn('arXiv API rate limit reached (HTTP 429)');
@@ -198,22 +204,26 @@ const fetchArxivXmlWithStatus = async (apiUrl: string): Promise<{ xml: string | 
             };
         }
         console.warn(`arXiv API error (HTTP ${response.status})`);
-        return {
-            xml: null,
-            status: { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` }
-        };
+        if (!browserProxyBase || response.status < 500) {
+            return {
+                xml: null,
+                status: { status: 'error', httpStatus: response.status, message: `HTTP ${response.status}` }
+            };
+        }
+        lastError = `HTTP ${response.status}`;
+        shouldTryBrowserProxies = true;
     } catch (err) {
         const isTimeout = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
-        if (isTimeout) {
+        if (isTimeout && !browserProxyBase) {
             console.warn(`arXiv API request timed out after ${ARXIV_DIRECT_TIMEOUT_MS}ms`);
             return {
                 xml: null,
                 status: { status: 'error', message: 'Request timed out' }
             };
         }
-        lastError = err instanceof Error ? err.message : 'Network error';
-        // Only try CORS proxies when running in a real browser environment (CORS TypeError on direct fetch)
-        shouldTryBrowserProxies = typeof window !== 'undefined' && typeof document !== 'undefined';
+        lastError = isTimeout ? 'Request timed out' : (err instanceof Error ? err.message : 'Network error');
+        // Only try secondary CORS proxies when running in a real browser environment
+        shouldTryBrowserProxies = Boolean(browserProxyBase);
     }
 
     // 2. Browser-only CORS proxy fallbacks (with strict short timeouts)

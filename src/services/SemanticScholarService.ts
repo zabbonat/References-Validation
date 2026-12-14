@@ -5,6 +5,7 @@
  */
 
 import type { ServiceSearchOutcome } from './SourceStatus';
+import { getBrowserCorsProxyUrl } from './ProxyConfig';
 
 export const S2_API_KEY_STORAGE_KEY = 'checkifexist_s2_api_key';
 
@@ -115,7 +116,19 @@ export const searchSemanticScholarWithStatus = async (
             headers['x-api-key'] = resolvedApiKey;
         }
 
-        const response = await fetch(apiUrl, { headers });
+        let response: Response;
+        try {
+            response = await fetch(apiUrl, { headers });
+        } catch (directErr) {
+            // Semantic Scholar omits Access-Control-Allow-Origin on HTTP 429 responses,
+            // causing browsers to throw a CORS TypeError instead of exposing status 429.
+            const browserProxyBase = getBrowserCorsProxyUrl();
+            if (!browserProxyBase) {
+                throw directErr;
+            }
+            const proxyUrl = `${browserProxyBase}/s2/paper/search?query=${encodedQuery}&limit=5&fields=${fields}`;
+            response = await fetch(proxyUrl, { headers });
+        }
 
         if (!response.ok) {
             if (response.status === 429) {

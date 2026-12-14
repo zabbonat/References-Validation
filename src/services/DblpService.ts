@@ -6,6 +6,7 @@
  */
 
 import type { ServiceSearchOutcome } from './SourceStatus';
+import { getBrowserCorsProxyUrl } from './ProxyConfig';
 
 export interface DblpResult {
     key: string;         // DBLP internal key
@@ -112,7 +113,11 @@ export const searchDblpWithStatus = async (
 ): Promise<ServiceSearchOutcome<DblpResult>> => {
     try {
         const encodedQuery = encodeURIComponent(title);
-        const apiUrl = `https://dblp.org/search/publ/api?q=${encodedQuery}&format=json&h=5`;
+        const directApiUrl = `https://dblp.org/search/publ/api?q=${encodedQuery}&format=json&h=5`;
+        const browserProxyBase = getBrowserCorsProxyUrl();
+        const apiUrl = browserProxyBase
+            ? `${browserProxyBase}/dblp?q=${encodedQuery}&format=json&h=5`
+            : directApiUrl;
 
         const response = await fetchWithTimeout(
             apiUrl,
