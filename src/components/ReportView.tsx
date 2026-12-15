@@ -170,7 +170,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
         const mismatch = results.filter(r => r.result!.exists && r.result!.matchConfidence <= 50).length;
         const domestic = results.filter(r => !r.result!.exists && (r.result!.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || r.result!.domesticFlags?.isSuspectedChineseOrDomestic)).length;
         const sourceUnavailable = results.filter(r => !r.result!.exists && r.result!.resolutionState === 'SOURCE_UNAVAILABLE').length;
-        const withUnavailableSources = results.filter(r => (r.result!.unavailableSources?.length || 0) > 0).length;
+        const withUnavailableSources = results.filter(r => !r.result!.exists && (r.result!.unavailableSources?.length || 0) > 0).length;
         const notFound = results.filter(r => !r.result!.exists && r.result!.resolutionState !== 'SOURCE_UNAVAILABLE').length;
         const withIssues = results.filter(r => r.result!.issues.length > 0).length;
         const retracted = results.filter(r => r.result!.retracted).length;
@@ -490,8 +490,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                                             </div>
                                         </div>
 
-                                        {/* Source Unavailable Notice */}
-                                        {unavailableSummary && (
+                                        {/* Source Unavailable Notice (shown only when reference was not found) */}
+                                        {!result.exists && unavailableSummary && (
                                             <div className="p-2.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-600/50 rounded-lg text-xs text-amber-900 dark:text-amber-200">
                                                 <strong>Source(s) Unavailable:</strong> {unavailableSummary}
                                             </div>

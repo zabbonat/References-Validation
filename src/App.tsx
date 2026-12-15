@@ -527,7 +527,7 @@ function App() {
     const mismatch = results.filter(r => r.result!.exists && r.result!.matchConfidence <= 50).length;
     const domestic = results.filter(r => !r.result!.exists && (r.result!.resolutionState === 'WARNING_DOMESTIC_TRANSLATED' || Boolean(r.result!.domesticFlags?.isSuspectedChineseOrDomestic))).length;
     const sourceUnavailable = results.filter(r => !r.result!.exists && r.result!.resolutionState === 'SOURCE_UNAVAILABLE').length;
-    const withUnavailableSources = results.filter(r => (r.result!.unavailableSources?.length || 0) > 0).length;
+    const withUnavailableSources = results.filter(r => !r.result!.exists && (r.result!.unavailableSources?.length || 0) > 0).length;
     const notFound = results.filter(r => !r.result!.exists && r.result!.resolutionState !== 'SOURCE_UNAVAILABLE').length;
     const withIssues = results.filter(r => r.result!.issues.length > 0).length;
     const retracted = results.filter(r => r.result!.retracted).length;

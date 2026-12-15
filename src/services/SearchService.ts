@@ -1754,24 +1754,23 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
     }
 
     // ===== FIRE PRIMARY REQUESTS IN PARALLEL =====
-    // Query CrossRef, Semantic Scholar, and OpenAlex first.
-    // arXiv and DBLP are queried LAZILY only if primary sources fail — this respects arXiv's
-    // 3-second rate limit and avoids unnecessary DBLP requests on already-verified citations.
+    // Query CrossRef and OpenAlex first (both have generous polite-pool rate limits and full CORS support).
+    // Semantic Scholar, arXiv, and DBLP are queried LAZILY only if CrossRef + OpenAlex fail to find
+    // a high-confidence match — conserving Semantic Scholar's strict anonymous rate limit, respecting
+    // arXiv's 3-second pacing, and avoiding unnecessary DBLP requests on already-verified citations.
     // When no expected metadata is available (Quick Check), use the clean extracted title
     // for CrossRef too — prevents matching on journal/author names in the raw query.
     const crossRefQuery = effectiveExpected ? `${fallbackSearchTitle} ${expectedAuthors || ''}`.trim() : fallbackSearchTitle;
     const crossRefPromise = checkReference(crossRefQuery, effectiveExpected, originalQuery || (effectiveExpected ? undefined : query));
-    const ssPromise = safeStatusCall(searchSemanticScholarWithStatus(fallbackSearchTitle, expectedYear));
     const oaPromise = safeStatusCall(searchOpenAlexWithStatus(fallbackSearchTitle, expectedYear, expectedAuthors || (originalQuery || query)));
 
-    // Await only the 3 primary sources first
-    const [crossRefResult, ssOutcome, oaOutcome] = await Promise.all([crossRefPromise, ssPromise, oaPromise]);
-    const ssResult = ssOutcome.data;
+    // Await only CrossRef and OpenAlex first
+    const [crossRefResult, oaOutcome] = await Promise.all([crossRefPromise, oaPromise]);
     const oaResult = oaOutcome.data;
 
     const sourceStatuses: SourceStatusMap = {
         CrossRef: crossRefResult.sourceStatuses?.CrossRef || (crossRefResult.exists ? { status: 'ok' } : { status: 'not_found' }),
-        SemanticScholar: ssOutcome.status,
+        SemanticScholar: { status: 'skipped' },
         OpenAlex: oaOutcome.status,
         Arxiv: { status: 'skipped' },
         DBLP: { status: 'skipped' }
@@ -1841,59 +1840,6 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
             ),
             titleSim: crossRefResult.titleMatchScore
         });
-    }
-
-    // --- Semantic Scholar candidate ---
-    if (ssResult) {
-        const ssTitleSim = computeTitleSim(title, ssResult.title);
-        const ssAuthorEval = matchOpenAlexAuthors(expectedAuthors || (originalQuery || query), ssResult.authors);
-        const ssAuthorSim = ssAuthorEval.authorMatchScore;
-
-        if (
-            ssTitleSim >= MIN_TITLE_SIMILARITY &&
-            (!expectedAuthors || ssAuthorEval.hasAuthorMatch) &&
-            !isConflictingDomesticVenue(ssResult.venue, ssTitleSim, ssAuthorSim, ssResult.year?.toString())
-        ) {
-            const ssScore = scoreCandidateResult(
-                ssTitleSim,
-                ssAuthorSim,
-                ssResult.year?.toString(),
-                ssResult.venue,
-                expectedYear,
-                expectedJournal
-            );
-
-            // Calculate overall confidence based on multiple fields, penalize if authors are completely wrong
-            const confidence = Math.round((ssTitleSim * 2 + ssAuthorSim) / 3);
-
-            candidates.push({
-                source: 'SemanticScholar',
-                result: {
-                    exists: true,
-                    title: ssResult.title,
-                    authors: ssResult.authors.join(', '),
-                    authorList: ssResult.authors,
-                    year: ssResult.year?.toString() || '',
-                    journal: ssResult.venue,
-                    url: ssResult.url,
-                    doi: ssResult.externalIds?.DOI,
-                    citations: ssResult.citationCount,
-                    retracted: ssResult.isRetracted,
-                    apa: formatSemanticScholarAPA(ssResult),
-                    mla: formatSemanticScholarMLA(ssResult),
-                    iso690: formatSemanticScholarISO690(ssResult),
-                    bibtex: generateSemanticScholarBibTeX(ssResult),
-                    source: 'SemanticScholar',
-                    matchConfidence: Math.min(100, confidence),
-                    titleMatchScore: ssTitleSim,
-                    authorMatchScore: ssAuthorSim,
-                    journalMatchScore: ssResult.venue ? 90 : 50,
-                    issues: ssAuthorSim < 50 ? [`Author Mismatch in Semantic Scholar fallback`] : []
-                },
-                score: ssScore,
-                titleSim: ssTitleSim
-            });
-        }
     }
 
     // --- OpenAlex candidate (Step 2 cascading fallback) ---
@@ -2001,17 +1947,76 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         }
     }
 
-    // ===== LAZY FALLBACK: QUERY ARXIV + DBLP ONLY WHEN PRIMARY SOURCES FAIL =====
-    // We arrive here if either no primary source found a match, OR the best primary match had a poor author score
-    const [arxivOutcome, dblpOutcome] = await Promise.all([
+    // ===== LAZY FALLBACK: QUERY SEMANTIC SCHOLAR + ARXIV + DBLP ONLY WHEN PRIMARY SOURCES FAIL =====
+    // We arrive here if either neither CrossRef nor OpenAlex found a match, OR the best primary match had a poor author/title score
+    const [ssOutcome, arxivOutcome, dblpOutcome] = await Promise.all([
+        safeStatusCall(searchSemanticScholarWithStatus(fallbackSearchTitle, expectedYear)),
         safeStatusCall(searchArxivWithStatus(fallbackSearchTitle, expectedYear, firstAuthorSurname)),
         safeStatusCall(searchDblpWithStatus(precisionSearchTitle, expectedYear))
     ]);
+    const ssResult = ssOutcome.data;
     const arxivResult = arxivOutcome.data;
     const dblpResult = dblpOutcome.data;
+    sourceStatuses.SemanticScholar = ssOutcome.status;
     sourceStatuses.Arxiv = arxivOutcome.status;
     sourceStatuses.DBLP = dblpOutcome.status;
     const fallbackCandidates: Candidate[] = [];
+
+    // --- Semantic Scholar candidate ---
+    if (ssResult) {
+        const ssTitleSim = computeTitleSim(title, ssResult.title);
+        const ssAuthorEval = matchOpenAlexAuthors(expectedAuthors || (originalQuery || query), ssResult.authors);
+        const ssAuthorSim = ssAuthorEval.authorMatchScore;
+
+        if (
+            ssTitleSim >= MIN_TITLE_SIMILARITY &&
+            (!expectedAuthors || ssAuthorEval.hasAuthorMatch) &&
+            !isConflictingDomesticVenue(ssResult.venue, ssTitleSim, ssAuthorSim, ssResult.year?.toString())
+        ) {
+            const ssScore = scoreCandidateResult(
+                ssTitleSim,
+                ssAuthorSim,
+                ssResult.year?.toString(),
+                ssResult.venue,
+                expectedYear,
+                expectedJournal
+            );
+
+            // Calculate overall confidence based on multiple fields, penalize if authors are completely wrong
+            const confidence = Math.round((ssTitleSim * 2 + ssAuthorSim) / 3);
+
+            fallbackCandidates.push({
+                source: 'SemanticScholar',
+                result: {
+                    exists: true,
+                    title: ssResult.title,
+                    authors: ssResult.authors.join(', '),
+                    authorList: ssResult.authors,
+                    year: ssResult.year?.toString() || '',
+                    journal: ssResult.venue,
+                    url: ssResult.url,
+                    doi: ssResult.externalIds?.DOI,
+                    citations: ssResult.citationCount,
+                    retracted: ssResult.isRetracted,
+                    apa: formatSemanticScholarAPA(ssResult),
+                    mla: formatSemanticScholarMLA(ssResult),
+                    iso690: formatSemanticScholarISO690(ssResult),
+                    bibtex: generateSemanticScholarBibTeX(ssResult),
+                    source: 'SemanticScholar',
+                    matchConfidence: Math.min(100, confidence),
+                    titleMatchScore: ssTitleSim,
+                    authorMatchScore: ssAuthorSim,
+                    journalMatchScore: ssResult.venue ? 90 : 50,
+                    issues: [
+                        ...(ssAuthorSim < 50 ? ['Author Mismatch in Semantic Scholar fallback'] : []),
+                        ...futureYearIssues
+                    ]
+                },
+                score: ssScore,
+                titleSim: ssTitleSim
+            });
+        }
+    }
 
     // --- arXiv candidate ---
     if (arxivResult) {
