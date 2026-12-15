@@ -4,7 +4,15 @@
  * so reports never silently conflate an API failure with a non-existent reference.
  */
 
-export type SourceName = 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP';
+export type SourceName =
+    | 'CrossRef'
+    | 'SemanticScholar'
+    | 'OpenAlex'
+    | 'Arxiv'
+    | 'OpenReview'
+    | 'PubMed'
+    | 'OpenLibrary'
+    | 'DBLP';
 
 export type SourceOutcome = 'ok' | 'not_found' | 'rate_limited' | 'error' | 'skipped';
 
@@ -26,6 +34,9 @@ export const SOURCE_ORDER: readonly SourceName[] = [
     'SemanticScholar',
     'OpenAlex',
     'Arxiv',
+    'OpenReview',
+    'PubMed',
+    'OpenLibrary',
     'DBLP'
 ];
 

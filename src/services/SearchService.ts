@@ -2,6 +2,11 @@ import { searchSemanticScholarWithStatus, formatSemanticScholarAPA, generateSema
 import { searchOpenAlexWithStatus, formatOpenAlexAPA, generateOpenAlexBibTeX, formatOpenAlexMLA, formatOpenAlexISO690, matchOpenAlexAuthors, computeOpenAlexTitleSimilarity, getPoliteMailto } from './OpenAlexService';
 import { searchArxivWithStatus, resolveArxivById, formatArxivAPA, formatArxivMLA, formatArxivISO690, generateArxivBibTeX } from './ArxivService';
 import { searchDblpWithStatus, formatDblpAPA, formatDblpMLA, formatDblpISO690, generateDblpBibTeX } from './DblpService';
+import { searchOpenReviewWithStatus, formatOpenReviewAPA, formatOpenReviewMLA, formatOpenReviewISO690, generateOpenReviewBibTeX } from './OpenReviewService';
+import { searchPubMedWithStatus, extractPmid, resolvePubMedByPmid, formatPubMedAPA, formatPubMedMLA, formatPubMedISO690, generatePubMedBibTeX } from './PubMedService';
+import { searchBookWithStatus, extractIsbn, resolveBookByIsbn, formatBookAPA, formatBookMLA, formatBookISO690, generateBookBibTeX } from './BookService';
+import { detectPublishedVersionUpgrade, type PublishedVersionUpgrade } from './PreprintUpgradeService';
+import { buildResultCacheKey, getCachedCheckResult, setCachedCheckResult } from './ResultCacheService';
 import {
     SOURCE_ORDER,
     areAllQueriedSourcesUnavailable,
@@ -63,7 +68,12 @@ export interface CheckResult {
     doi?: string;
     score?: number; // CrossRef score
     retracted?: boolean; // Whether the paper has been retracted
+    expressionOfConcern?: boolean; // Whether an Expression of Concern notice exists (PubMed)
+    hasErratum?: boolean; // Whether a Published Erratum / Correction notice exists (PubMed)
+    editorialNotices?: string[]; // Detailed PubMed / registry editorial notices
     predatory?: boolean; // Whether the paper is from a predatory journal
+    publishedVersion?: PublishedVersionUpgrade; // Peer-reviewed journal/conference version if input was a preprint
+    fromCache?: boolean; // Served from 24h local browser verification cache
 
     // Formatted Output
     apa?: string;
@@ -85,8 +95,8 @@ export interface CheckResult {
     // Enrichment
     citations?: number;
 
-    source: 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP' | 'DataCite' | 'Web' | 'NotFound';
-    fallbackSource?: 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP'; // Source of correction
+    source: 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'OpenReview' | 'PubMed' | 'OpenLibrary' | 'DBLP' | 'DataCite' | 'Web' | 'NotFound';
+    fallbackSource?: 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'OpenReview' | 'PubMed' | 'OpenLibrary' | 'DBLP'; // Source of correction
 
     // Per-source API availability tracking (distinguishes "not found" from "source unavailable")
     sourceStatuses?: SourceStatusMap;
@@ -1595,7 +1605,7 @@ const buildNotFoundIssue = (sourceStatuses: SourceStatusMap): string => {
         );
         return `Not found in ${checkedSources.join(', ')}; unavailable sources: ${unavailableSummary}`;
     }
-    return 'Title not found in any source (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv)';
+    return 'Title not found in any source (CrossRef, OpenAlex, Semantic Scholar, arXiv, OpenReview, PubMed, Open Library, DBLP)';
 };
 
 /**
@@ -1717,6 +1727,103 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
                 SemanticScholar: { status: 'skipped' },
                 OpenAlex: { status: 'skipped' },
                 Arxiv: { status: 'ok' },
+                OpenReview: { status: 'skipped' },
+                PubMed: { status: 'skipped' },
+                OpenLibrary: { status: 'skipped' },
+                DBLP: { status: 'skipped' }
+            });
+        }
+    }
+
+    // ===== PUBMED PMID DIRECT LOOKUP =====
+    const directPmid = extractPmid(originalQuery || query);
+    if (directPmid && !queryDOI) {
+        const pmDirect = await resolvePubMedByPmid(directPmid);
+        if (pmDirect) {
+            const citedTitle = cleanTitleForAPISearch(effectiveExpected?.title || extractLikelyTitle(query) || '');
+            const titleSim = citedTitle.length > 5 ? computeTitleSim(citedTitle, pmDirect.title) : 95;
+            const differs = citedTitle.length > 5 && titleSim < 60;
+            const pmIssues: string[] = [];
+            if (differs) pmIssues.push(`⚠️ The PMID (${directPmid}) resolves to a different paper: "${pmDirect.title}"`);
+            if (pmDirect.isRetracted) pmIssues.push('🚨 RETRACTED: PubMed indexes this publication as retracted');
+            if (pmDirect.hasExpressionOfConcern) pmIssues.push('⚠️ Expression of Concern recorded on PubMed');
+            if (pmDirect.hasErratum) pmIssues.push('ℹ️ Published Erratum / Correction recorded on PubMed');
+            return attachSourceStatuses({
+                exists: true,
+                title: pmDirect.title,
+                authors: pmDirect.authors.join(', '),
+                authorList: pmDirect.authors,
+                year: pmDirect.year?.toString() || '',
+                journal: pmDirect.journal,
+                url: pmDirect.url,
+                doi: pmDirect.doi,
+                retracted: pmDirect.isRetracted,
+                expressionOfConcern: pmDirect.hasExpressionOfConcern,
+                hasErratum: pmDirect.hasErratum,
+                editorialNotices: pmDirect.editorialNotices,
+                apa: formatPubMedAPA(pmDirect),
+                mla: formatPubMedMLA(pmDirect),
+                iso690: formatPubMedISO690(pmDirect),
+                bibtex: generatePubMedBibTeX(pmDirect),
+                source: 'PubMed',
+                matchConfidence: differs ? 50 : Math.min(100, titleSim + 5),
+                titleMatchScore: titleSim,
+                authorMatchScore: 100,
+                journalMatchScore: 100,
+                issues: pmIssues
+            }, {
+                CrossRef: { status: 'skipped' },
+                SemanticScholar: { status: 'skipped' },
+                OpenAlex: { status: 'skipped' },
+                Arxiv: { status: 'skipped' },
+                OpenReview: { status: 'skipped' },
+                PubMed: { status: 'ok' },
+                OpenLibrary: { status: 'skipped' },
+                DBLP: { status: 'skipped' }
+            });
+        }
+    }
+
+    // ===== ISBN DIRECT BOOK LOOKUP =====
+    const directIsbn = extractIsbn(originalQuery || query);
+    if (directIsbn && !queryDOI) {
+        const citedTitle = cleanTitleForAPISearch(effectiveExpected?.title || extractLikelyTitle(query) || '');
+        const bookDirect = await resolveBookByIsbn(directIsbn, effectiveExpected?.year);
+        if (bookDirect) {
+            const cleanBookTitle = bookDirect.title
+                .replace(/\s*\([^)]*(?:series|statistics|edition|texts|monographs|library|collection|vol\.?|volume)[^)]*\)\s*$/i, '')
+                .trim();
+            if (citedTitle && computeTitleSim(citedTitle, cleanBookTitle) > computeTitleSim(citedTitle, bookDirect.title)) {
+                bookDirect.title = cleanBookTitle;
+            }
+            const titleSim = citedTitle.length > 5 ? computeTitleSim(citedTitle, bookDirect.title) : 95;
+            const differs = citedTitle.length > 5 && titleSim < 55;
+            return attachSourceStatuses({
+                exists: true,
+                title: bookDirect.title,
+                authors: bookDirect.authors.join(', '),
+                authorList: bookDirect.authors,
+                year: bookDirect.year?.toString() || '',
+                journal: bookDirect.publisher,
+                url: bookDirect.url,
+                apa: formatBookAPA(bookDirect),
+                mla: formatBookMLA(bookDirect),
+                iso690: formatBookISO690(bookDirect),
+                bibtex: generateBookBibTeX(bookDirect),
+                source: 'OpenLibrary',
+                matchConfidence: differs ? 50 : Math.min(100, titleSim + 5),
+                titleMatchScore: titleSim,
+                authorMatchScore: 100,
+                journalMatchScore: 90,
+                issues: differs ? [`⚠️ The ISBN (${directIsbn}) resolves to a different book: "${bookDirect.title}"`] : []
+            }, {
+                CrossRef: { status: 'skipped' },
+                SemanticScholar: { status: 'skipped' },
+                OpenAlex: { status: 'skipped' },
+                Arxiv: { status: 'skipped' },
+                OpenReview: { status: 'skipped' },
+                PubMed: { status: 'skipped' },
+                OpenLibrary: { status: 'ok' },
                 DBLP: { status: 'skipped' }
             });
         }
@@ -1773,6 +1880,9 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         SemanticScholar: { status: 'skipped' },
         OpenAlex: oaOutcome.status,
         Arxiv: { status: 'skipped' },
+        OpenReview: { status: 'skipped' },
+        PubMed: { status: 'skipped' },
+        OpenLibrary: { status: 'skipped' },
         DBLP: { status: 'skipped' }
     };
 
@@ -1811,7 +1921,7 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
 
     // ===== BUILD CANDIDATE LIST =====
     interface Candidate {
-        source: 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'DBLP';
+        source: 'CrossRef' | 'SemanticScholar' | 'OpenAlex' | 'Arxiv' | 'OpenReview' | 'PubMed' | 'OpenLibrary' | 'DBLP';
         result: CheckResult;
         score: number;
         titleSim: number;
@@ -1947,18 +2057,27 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
         }
     }
 
-    // ===== LAZY FALLBACK: QUERY SEMANTIC SCHOLAR + ARXIV + DBLP ONLY WHEN PRIMARY SOURCES FAIL =====
+    // ===== LAZY FALLBACK: QUERY SECONDARY REGISTRIES ONLY WHEN PRIMARY SOURCES FAIL =====
     // We arrive here if either neither CrossRef nor OpenAlex found a match, OR the best primary match had a poor author/title score
-    const [ssOutcome, arxivOutcome, dblpOutcome] = await Promise.all([
+    const [ssOutcome, arxivOutcome, openReviewOutcome, pubMedOutcome, bookOutcome, dblpOutcome] = await Promise.all([
         safeStatusCall(searchSemanticScholarWithStatus(fallbackSearchTitle, expectedYear)),
         safeStatusCall(searchArxivWithStatus(fallbackSearchTitle, expectedYear, firstAuthorSurname)),
+        safeStatusCall(searchOpenReviewWithStatus(fallbackSearchTitle, expectedYear)),
+        safeStatusCall(searchPubMedWithStatus(fallbackSearchTitle, expectedYear)),
+        safeStatusCall(searchBookWithStatus(fallbackSearchTitle, expectedYear, firstAuthorSurname)),
         safeStatusCall(searchDblpWithStatus(precisionSearchTitle, expectedYear))
     ]);
     const ssResult = ssOutcome.data;
     const arxivResult = arxivOutcome.data;
+    const openReviewResult = openReviewOutcome.data;
+    const pubMedResult = pubMedOutcome.data;
+    const bookResult = bookOutcome.data;
     const dblpResult = dblpOutcome.data;
     sourceStatuses.SemanticScholar = ssOutcome.status;
     sourceStatuses.Arxiv = arxivOutcome.status;
+    sourceStatuses.OpenReview = openReviewOutcome.status;
+    sourceStatuses.PubMed = pubMedOutcome.status;
+    sourceStatuses.OpenLibrary = bookOutcome.status;
     sourceStatuses.DBLP = dblpOutcome.status;
     const fallbackCandidates: Candidate[] = [];
 
@@ -2053,6 +2172,145 @@ const _checkWithFallback = async (query: string, expected?: ExpectedMetadata, or
                 },
                 score: arxivScore,
                 titleSim: arxivTitleSim
+            });
+        }
+    }
+
+    // --- OpenReview candidate (AI/ML conferences: NeurIPS, ICLR, ICML, TMLR, CVPR, DBLP-synced) ---
+    if (openReviewResult) {
+        const orTitleSim = computeTitleSim(title, openReviewResult.title);
+        const orAuthorEval = matchOpenAlexAuthors(expectedAuthors || (originalQuery || query), openReviewResult.authors);
+        const orAuthorSim = openReviewResult.authors.length > 0
+            ? orAuthorEval.authorMatchScore
+            : computeAuthorSim(expectedAuthors || (originalQuery || query), openReviewResult.authors);
+
+        if (
+            orTitleSim >= MIN_TITLE_SIMILARITY &&
+            (!expectedAuthors || openReviewResult.authors.length === 0 || orAuthorEval.hasAuthorMatch) &&
+            !isConflictingDomesticVenue(openReviewResult.venue, orTitleSim, orAuthorSim, openReviewResult.year?.toString())
+        ) {
+            const orScore = scoreCandidateResult(orTitleSim, orAuthorSim, openReviewResult.year?.toString(), openReviewResult.venue, expectedYear, expectedJournal);
+            const confidence = Math.round((orTitleSim * 2 + orAuthorSim) / 3);
+            fallbackCandidates.push({
+                source: 'OpenReview',
+                result: {
+                    exists: true,
+                    title: openReviewResult.title,
+                    authors: openReviewResult.authors.join(', '),
+                    authorList: openReviewResult.authors,
+                    year: openReviewResult.year?.toString() || '',
+                    journal: openReviewResult.venue,
+                    url: openReviewResult.url,
+                    apa: formatOpenReviewAPA(openReviewResult),
+                    mla: formatOpenReviewMLA(openReviewResult),
+                    iso690: formatOpenReviewISO690(openReviewResult),
+                    bibtex: generateOpenReviewBibTeX(openReviewResult),
+                    source: 'OpenReview',
+                    matchConfidence: Math.min(100, confidence),
+                    titleMatchScore: orTitleSim,
+                    authorMatchScore: orAuthorSim,
+                    journalMatchScore: openReviewResult.venue ? 85 : 50,
+                    issues: [
+                        ...(openReviewResult.authors.length > 0 && orAuthorSim < 50 ? ['Author Mismatch in OpenReview fallback'] : []),
+                        ...futureYearIssues
+                    ]
+                },
+                score: orScore,
+                titleSim: orTitleSim
+            });
+        }
+    }
+
+    // --- PubMed candidate (Biomedicine & Life Sciences + Retraction/EoC/Erratum alerts) ---
+    if (pubMedResult) {
+        const pmTitleSim = computeTitleSim(title, pubMedResult.title);
+        const pmAuthorEval = matchOpenAlexAuthors(expectedAuthors || (originalQuery || query), pubMedResult.authors);
+        const pmAuthorSim = pmAuthorEval.authorMatchScore;
+
+        if (
+            pmTitleSim >= MIN_TITLE_SIMILARITY &&
+            (!expectedAuthors || pubMedResult.authors.length === 0 || pmAuthorEval.hasAuthorMatch) &&
+            !isConflictingDomesticVenue(pubMedResult.journal, pmTitleSim, pmAuthorSim, pubMedResult.year?.toString())
+        ) {
+            const pmScore = scoreCandidateResult(pmTitleSim, pmAuthorSim, pubMedResult.year?.toString(), pubMedResult.journal, expectedYear, expectedJournal);
+            const confidence = Math.round((pmTitleSim * 2 + pmAuthorSim) / 3);
+            const pmIssues: string[] = [
+                ...(pmAuthorSim < 50 ? ['Author Mismatch in PubMed fallback'] : []),
+                ...(pubMedResult.isRetracted ? ['🚨 RETRACTED: PubMed indexes this publication as retracted'] : []),
+                ...(pubMedResult.hasExpressionOfConcern ? ['⚠️ Expression of Concern recorded on PubMed'] : []),
+                ...(pubMedResult.hasErratum ? ['ℹ️ Published Erratum / Correction recorded on PubMed'] : []),
+                ...futureYearIssues
+            ];
+            fallbackCandidates.push({
+                source: 'PubMed',
+                result: {
+                    exists: true,
+                    title: pubMedResult.title,
+                    authors: pubMedResult.authors.join(', '),
+                    authorList: pubMedResult.authors,
+                    year: pubMedResult.year?.toString() || '',
+                    journal: pubMedResult.journal,
+                    url: pubMedResult.url,
+                    doi: pubMedResult.doi,
+                    retracted: pubMedResult.isRetracted,
+                    expressionOfConcern: pubMedResult.hasExpressionOfConcern,
+                    hasErratum: pubMedResult.hasErratum,
+                    editorialNotices: pubMedResult.editorialNotices,
+                    apa: formatPubMedAPA(pubMedResult),
+                    mla: formatPubMedMLA(pubMedResult),
+                    iso690: formatPubMedISO690(pubMedResult),
+                    bibtex: generatePubMedBibTeX(pubMedResult),
+                    source: 'PubMed',
+                    matchConfidence: Math.min(100, confidence),
+                    titleMatchScore: pmTitleSim,
+                    authorMatchScore: pmAuthorSim,
+                    journalMatchScore: pubMedResult.journal ? 90 : 50,
+                    issues: pmIssues
+                },
+                score: pmScore,
+                titleSim: pmTitleSim
+            });
+        }
+    }
+
+    // --- Open Library candidate (Books, Monographs, Manuals without DOIs) ---
+    if (bookResult && bookResult.authors.length > 0) {
+        const bookTitleSim = computeTitleSim(title, bookResult.title);
+        const bookAuthorEval = matchOpenAlexAuthors(expectedAuthors || (originalQuery || query), bookResult.authors);
+        const bookAuthorSim = bookAuthorEval.authorMatchScore;
+
+        // Require stricter title >= 80% + author agreement for books to avoid false-positive short-title collisions
+        if (
+            bookTitleSim >= Math.max(MIN_TITLE_SIMILARITY, 80) &&
+            bookAuthorEval.hasAuthorMatch &&
+            bookAuthorSim >= 60 &&
+            !isConflictingDomesticVenue(bookResult.publisher, bookTitleSim, bookAuthorSim, bookResult.year?.toString())
+        ) {
+            const bookScore = scoreCandidateResult(bookTitleSim, bookAuthorSim, bookResult.year?.toString(), bookResult.publisher, expectedYear, expectedJournal);
+            const confidence = Math.round((bookTitleSim * 2 + bookAuthorSim) / 3);
+            fallbackCandidates.push({
+                source: 'OpenLibrary',
+                result: {
+                    exists: true,
+                    title: bookResult.title,
+                    authors: bookResult.authors.join(', '),
+                    authorList: bookResult.authors,
+                    year: bookResult.year?.toString() || '',
+                    journal: bookResult.publisher,
+                    url: bookResult.url,
+                    apa: formatBookAPA(bookResult),
+                    mla: formatBookMLA(bookResult),
+                    iso690: formatBookISO690(bookResult),
+                    bibtex: generateBookBibTeX(bookResult),
+                    source: 'OpenLibrary',
+                    matchConfidence: Math.min(100, confidence),
+                    titleMatchScore: bookTitleSim,
+                    authorMatchScore: bookAuthorSim,
+                    journalMatchScore: 80,
+                    issues: [...futureYearIssues]
+                },
+                score: bookScore,
+                titleSim: bookTitleSim
             });
         }
     }
@@ -2350,6 +2608,13 @@ export const checkWithFallback = async (query: string, expected?: ExpectedMetada
         };
     }
 
+    // Check 24-hour local browser cache first (instant <1ms hit on reloads / revised manuscript re-runs)
+    const cacheKey = buildResultCacheKey(query, expected, originalQuery);
+    const cachedResult = getCachedCheckResult(cacheKey);
+    if (cachedResult) {
+        return { ...cachedResult, fromCache: true };
+    }
+
     // The text as the user supplied it. When the caller passes only parsed
     // fields, the raw text is unknown and the checks that need it are skipped.
     const citedRaw = originalQuery ?? (expected ? undefined : query);
@@ -2416,6 +2681,14 @@ export const checkWithFallback = async (query: string, expected?: ExpectedMetada
         }
     }
 
+    // Detect if a cited preprint (arXiv, bioRxiv, medRxiv, SSRN) now has a peer-reviewed journal/conference publication
+    if (result.exists && !result.publishedVersion) {
+        const upgrade = await detectPublishedVersionUpgrade(result, rawRefForHeuristics);
+        if (upgrade) {
+            result.publishedVersion = upgrade;
+        }
+    }
+
     // Preserve user's original BibTeX citation key (e.g., abbonato2026) if input was BibTeX
     const userCitationKey = expected?.citationKey || extractBibtexKey(originalQuery) || extractBibtexKey(query);
     if (userCitationKey) {
@@ -2425,7 +2698,15 @@ export const checkWithFallback = async (query: string, expected?: ExpectedMetada
         if (result.correctedBibtex) {
             result.correctedBibtex = result.correctedBibtex.replace(/^(@\w+\s*\{\s*)[^,\s]+(\s*,)/, `$1${userCitationKey}$2`);
         }
+        if (result.publishedVersion?.bibtex) {
+            result.publishedVersion.bibtex = result.publishedVersion.bibtex.replace(
+                /^(@\w+\s*\{\s*)[^,\s]+(\s*,)/,
+                `$1${userCitationKey}$2`
+            );
+        }
     }
 
-    return assignGranularResolutionState(result, domesticFlags);
+    const finalResult = assignGranularResolutionState(result, domesticFlags);
+    setCachedCheckResult(cacheKey, finalResult);
+    return finalResult;
 };

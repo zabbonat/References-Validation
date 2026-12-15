@@ -6,6 +6,7 @@ import {
     type CheckResult
 } from '../services/SearchService';
 import { generateBibFileContent, generateAPAFileContent, generateRISFileContent, downloadBibFile, downloadFile, copyToClipboard, downloadExcelFile } from '../services/BibExportService';
+import { generateRefereeReportParagraph } from '../services/RefereeReportService';
 import { CheckCircle, XCircle, AlertTriangle, ExternalLink, Search, Copy, Check, FileText, ArrowLeft, Download, Printer, Filter, FileSpreadsheet, Mail, BookOpen, Calendar } from 'lucide-react';
 
 type FilterType = 'all' | 'verified' | 'partial' | 'mismatch' | 'domestic' | 'notfound' | 'issues';
@@ -160,6 +161,8 @@ const StatusBadge: React.FC<{ result: CheckResult }> = ({ result }) => {
 
 export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
     const [copyAllSuccess, setCopyAllSuccess] = useState(false);
+    const [copyRefereeSuccess, setCopyRefereeSuccess] = useState(false);
+    const [showRefereePreview, setShowRefereePreview] = useState(false);
     const [filter, setFilter] = useState<FilterType>('all');
 
     const results = useMemo(() => items.filter(i => i.result), [items]);
@@ -216,6 +219,16 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
         });
     }, [items, filter]);
 
+    const refereeParagraph = useMemo(() => generateRefereeReportParagraph(items), [items]);
+
+    const handleCopyRefereeReport = async () => {
+        const success = await copyToClipboard(refereeParagraph);
+        if (success) {
+            setCopyRefereeSuccess(true);
+            setTimeout(() => setCopyRefereeSuccess(false), 2200);
+        }
+    };
+
     const handleCopyAllBib = async () => {
         const allResults = items.map(i => i.result).filter((r): r is CheckResult => !!r);
         const bibContent = generateBibFileContent(allResults);
@@ -250,7 +263,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                         <FileText className="text-indigo-600" size={20} />
                         <h1 className="font-bold text-lg text-slate-800 dark:text-slate-300/90">Validation Report</h1>
                     </div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={handleCopyRefereeReport}
+                            title="Copy formal neutral summary paragraph for journal peer review"
+                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white dark:bg-amber-500/20 dark:text-amber-300 dark:hover:bg-amber-500/30 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
+                        >
+                            {copyRefereeSuccess ? <Check size={14} /> : <Copy size={14} />}
+                            <span>{copyRefereeSuccess ? 'Referee Report Copied!' : 'Copy Referee Paragraph'}</span>
+                        </button>
                         <button
                             onClick={handleCopyAllBib}
                             className="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white dark:bg-slate-500/20 dark:text-slate-300 dark:hover:bg-slate-500/30 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
@@ -373,6 +394,31 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                                 </span>
                             </div>
                         )}
+
+                        {/* Referee Report Snippet Box */}
+                        <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/50 print:hidden">
+                            <div className="flex items-center justify-between">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowRefereePreview(!showRefereePreview)}
+                                    className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center space-x-1"
+                                >
+                                    <span>{showRefereePreview ? '▾ Hide Referee Report Paragraph' : '▸ Preview Formal Referee Report Paragraph'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyRefereeReport}
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors"
+                                >
+                                    {copyRefereeSuccess ? '✓ Copied' : 'Copy Paragraph'}
+                                </button>
+                            </div>
+                            {showRefereePreview && (
+                                <p className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 leading-relaxed select-all">
+                                    {refereeParagraph}
+                                </p>
+                            )}
+                        </div>
 
                         {/* Temporal Distribution */}
                         {temporalStats && (
@@ -507,6 +553,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ items, onBack }) => {
                                         {/* Found result */}
                                         {result.exists && (
                                             <div>
+                                                {result.publishedVersion && (
+                                                    <div className="p-2.5 mb-2 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-500/40 rounded-lg text-xs text-indigo-900 dark:text-indigo-200">
+                                                        <strong>💡 Peer-reviewed version published:</strong> {result.publishedVersion.venue} ({result.publishedVersion.year})
+                                                        {result.publishedVersion.doi ? ` — https://doi.org/${result.publishedVersion.doi}` : ''}
+                                                    </div>
+                                                )}
                                                 <div className="text-xs font-semibold text-slate-400 uppercase mb-1">Found Reference</div>
                                                 {/* Corrected APA */}
                                                 {result.correctedApa && (

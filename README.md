@@ -21,9 +21,13 @@
   - Validates DOIs: explicitly flags **Mismatch/Error** if the provided DOI points to an unrelated paper.
   - Handles "First Name Last Name" vs "Last Name First Name" variations.
   - Penalizes scores for missing authors in the query.
-  - Retraction Check: Automatically alerts if an article has been retracted or withdrawn based on CrossRef and OpenAlex data.
-  - DBLP + arXiv Fallback: When a paper isn't found (or has a low match confidence) in CrossRef, Semantic Scholar, and OpenAlex, CheckIfExist automatically queries DBLP and arXiv to catch conference papers and preprints not yet indexed elsewhere.
-  - arXiv Direct Lookup: References containing an arXiv ID (e.g., `arXiv:2301.12345`) or arXiv DOI (`10.48550/arXiv.XXXX`) are resolved instantly via the arXiv API.
+  - Retraction & Editorial Notice Check: Automatically alerts if an article has been retracted, has an **Expression of Concern**, or has a **Published Erratum** based on CrossRef, OpenAlex, and PubMed data.
+  - Multi-Registry Fallbacks (**OpenReview**, **PubMed**, **Open Library**, **arXiv**, **DBLP**): Covers AI/ML conference papers (NeurIPS, ICLR, ICML, TMLR, CVPR via OpenReview), biomedical literature (PubMed / PMID), books & monographs without DOIs (Open Library / ISBN), and preprints (arXiv via dedicated Cloudflare Worker CORS proxy).
+  - Preprint → Published Version Upgrade: Automatically detects when a cited preprint (arXiv, bioRxiv, medRxiv, SSRN) has since been published in a peer-reviewed journal or conference, offering a 1-click citation upgrade.
+  - arXiv, PMID & ISBN Direct Lookup: References containing an arXiv ID (`arXiv:2301.12345`), `PMID`, or `ISBN` are resolved directly against their authoritative registries.
+  - In-Text Citations ↔ Bibliography Cross-Check (PDF/DOCX): Detects in-text citations missing from the bibliography as well as uncited ("orphan") bibliography entries across both numbered (`[1]`) and author–year (`Smith, 2023`) manuscripts.
+  - 1-Click Formal Referee Report Paragraph: Generates a neutral, publication-ready summary paragraph for journal peer review.
+  - 3× Parallel Batch Verification & 24h Local Cache: Configurable parallel worker pool (1×–5×) with instant local browser caching and optional API key configuration (⚙️ Settings).
   - Chinese / Domestic Source Detection: Recognizes GB/T 7714 markers (`[J]`, `[D]`, `[M]`), `[in Chinese]` tags, and translated university journals, combining OpenAlex fallback with a dedicated warning for non-DOI domestic literature.
 - **Smart Filtering & Reporting**:
   - Dynamic filter bar (All, Verified, Partial, Mismatch, Domestic Warning, Not Found, Issues) to quickly isolate problematic references in batch reports.
@@ -82,6 +86,38 @@ Once configured, just ask the AI normally:
 > "Check if these references are real: [paste bibliography]"
 
 The AI will automatically run the CheckIfExist engine in the background and return verified metadata, warning you about fake authors, mismatched years, or retracted papers.
+
+## ⚡ CLI & GitHub Action (for LaTeX / BibTeX Repositories)
+
+Verify `.bib` or `.txt` bibliography files from the terminal or automatically on every push/PR in LaTeX & Overleaf-synced repositories.
+
+### CLI Usage
+
+```bash
+npm run check-bib -- path/to/references.bib
+# Custom failure thresholds & reports:
+npx tsx cli/checkifexist.ts paper.bib --fail-on not-found,retracted,mismatch --concurrency 3 --markdown report.md
+```
+
+### GitHub Action Usage
+
+Create `.github/workflows/verify-references.yml` in your paper repository:
+
+```yaml
+name: Verify Bibliography
+on: [push, pull_request]
+
+jobs:
+  check-references:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: zabbonat/References-Validation@main
+        with:
+          files: 'references.bib'
+          fail-on: 'not-found,retracted'
+          concurrency: '3'
+```
 
 ## 🛠 **Run Locally**
 

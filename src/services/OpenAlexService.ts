@@ -58,6 +58,17 @@ let politePoolCursor = 0;
  * Reads from VITE_POLITE_EMAILS / VITE_OPENALEX_MAILTO in .env, or decodes the hidden pool at runtime.
  */
 export const getPoliteMailto = (): string => {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const customEmail = localStorage.getItem('checkifexist_polite_email')?.trim();
+            if (customEmail && customEmail.includes('@')) {
+                return customEmail;
+            }
+        }
+    } catch {
+        // Ignore storage errors
+    }
+
     const rawEnv: string | undefined = typeof import.meta !== 'undefined'
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ? ((import.meta as any).env?.VITE_POLITE_EMAILS || (import.meta as any).env?.VITE_OPENALEX_MAILTO)

@@ -1,0 +1,54 @@
+name: 'CheckIfExist Reference Verification'
+description: 'Verify BibTeX (.bib) and plain-text academic references against Crossref, OpenAlex, Semantic Scholar, arXiv, OpenReview, PubMed, and Open Library.'
+author: 'Diletta Abbonato'
+branding:
+  icon: 'check-circle'
+  color: 'blue'
+
+inputs:
+  files:
+    description: 'Newline-separated list of .bib or .txt bibliography files to verify'
+    required: true
+  fail-on:
+    description: 'Comma-separated conditions that fail the CI step (not-found,retracted,mismatch,partial,predatory,none)'
+    required: false
+    default: 'not-found,retracted'
+  concurrency:
+    description: 'Parallel verification workers (1-5)'
+    required: false
+    default: '3'
+  openalex-api-key:
+    description: 'Optional OpenAlex API key for higher rate limits'
+    required: false
+    default: ''
+  s2-api-key:
+    description: 'Optional Semantic Scholar API key'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Install CheckIfExist runtime dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts
+
+    - name: Verify bibliography files
+      shell: bash
+      env:
+        OPENALEX_API_KEY: ${{ inputs.openalex-api-key }}
+        S2_API_KEY: ${{ inputs.s2-api-key }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+      run: |
+        npx --prefix "${{ github.action_path }}" tsx "${{ github.action_path }}/cli/checkifexist.ts" \
+          "$INPUT_FILES" \
+          --fail-on "$INPUT_FAIL_ON" \
+          --concurrency "$INPUT_CONCURRENCY"

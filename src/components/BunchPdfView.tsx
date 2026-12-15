@@ -1,9 +1,12 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { extractReferencesFromFile, getSupportedFileType } from '../services/PdfExtractService';
-import { checkWithFallback, BATCH_REQUEST_DELAY, type CheckResult } from '../services/SearchService';
+import { checkWithFallback, type CheckResult } from '../services/SearchService';
 import { generateBibFileContent, generateAPAFileContent, generateRISFileContent, downloadBibFile, downloadFile, copyToClipboard } from '../services/BibExportService';
+import { analyzeInTextCitations, type InTextCrossCheckReport } from '../services/InTextCitationService';
+import { runConcurrentBatch } from '../services/ResultCacheService';
+import { generateRefereeReportParagraph } from '../services/RefereeReportService';
 import { CheckResultCard } from './CheckResultCard';
-import { Upload, FileText, ArrowLeft, Search, Trash2, ChevronDown, ChevronRight, Check, Download, Copy, X, BookOpen, Filter } from 'lucide-react';
+import { Upload, FileText, ArrowLeft, Search, Trash2, ChevronDown, ChevronRight, Check, Download, Copy, X, BookOpen, Filter, AlertTriangle } from 'lucide-react';
 
 // ===== Types =====
 
@@ -16,6 +19,7 @@ interface PdfFile {
   referencesFound?: boolean;
   headingMatch?: string;
   references: string[];
+  inTextReport?: InTextCrossCheckReport | null;
   error?: string;
 }
 
@@ -46,6 +50,7 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
   const [filter, setFilter] = useState<FilterType>('all');
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
   const [copySuccess, setCopySuccess] = useState(false);
+  const [copyRefereeSuccess, setCopyRefereeSuccess] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cancelledRef = useRef(false);
@@ -109,6 +114,9 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
       setFiles(prev => prev.map(p => p.id === f.id ? { ...p, status: 'extracting' } : p));
       
       const result = await extractReferencesFromFile(f.file);
+      const inTextReport = result.referencesFound
+        ? analyzeInTextCitations(result.bodyText, result.references)
+        : null;
       
       setFiles(prev => prev.map(p => p.id === f.id ? {
         ...p,
@@ -116,6 +124,7 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
         referencesFound: result.referencesFound,
         headingMatch: result.headingMatch,
         references: result.references,
+        inTextReport,
         error: result.error
       } : p));
       
@@ -151,30 +160,32 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
     setProgress({ current: 0, total: allRefs.length });
     
     const updated = [...allRefs];
-    for (let i = 0; i < allRefs.length; i++) {
-      if (cancelledRef.current) {
-        for (let j = i; j < allRefs.length; j++) {
-          updated[j] = { ...updated[j], loading: false };
+    await runConcurrentBatch(
+      allRefs,
+      async (item, i) => {
+        try {
+          const res = await checkWithFallback(item.ref);
+          updated[i] = { ...updated[i], result: res, loading: false };
+          setResults([...updated]);
+          return Boolean(res.fromCache);
+        } catch {
+          updated[i] = { ...updated[i], loading: false };
+          setResults([...updated]);
+          return false;
         }
-        setResults([...updated]);
-        setProgress({ current: i, total: allRefs.length });
-        break;
+      },
+      {
+        isCancelled: () => cancelledRef.current,
+        onProgress: (completed, total) => setProgress({ current: completed, total })
       }
-      
-      if (i > 0) await new Promise(r => setTimeout(r, BATCH_REQUEST_DELAY));
-      
-      try {
-        const res = await checkWithFallback(allRefs[i].ref);
-        updated[i] = { ...updated[i], result: res, loading: false };
-      } catch {
-        updated[i] = { ...updated[i], loading: false };
+    );
+
+    if (cancelledRef.current) {
+      for (let j = 0; j < updated.length; j++) {
+        if (updated[j].loading) updated[j] = { ...updated[j], loading: false };
       }
-      
       setResults([...updated]);
-      setProgress({ current: i + 1, total: allRefs.length });
-    }
-    
-    if (!cancelledRef.current) {
+    } else {
       setStep('results');
     }
   };
@@ -262,6 +273,19 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
             {/* Export buttons — show when results are ready */}
             {allDone && stats && stats.total > 0 && (
               <>
+                <button
+                  onClick={async () => {
+                    const primaryInText = files.length === 1 ? files[0].inTextReport : null;
+                    const text = generateRefereeReportParagraph(results, primaryInText);
+                    const ok = await copyToClipboard(text);
+                    if (ok) { setCopyRefereeSuccess(true); setTimeout(() => setCopyRefereeSuccess(false), 2200); }
+                  }}
+                  title="Copy formal neutral summary paragraph for peer review"
+                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white dark:bg-amber-500/20 dark:text-amber-300 dark:hover:bg-amber-500/30 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
+                >
+                  {copyRefereeSuccess ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copyRefereeSuccess ? 'Referee Report Copied!' : 'Referee Report'}</span>
+                </button>
                 <button
                   onClick={async () => {
                     const allRes = results.map(r => r.result).filter((r): r is CheckResult => !!r);
@@ -445,15 +469,66 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
                         </div>
                       </button>
                       
-                      {/* Expanded: show references */}
+                      {/* Expanded: show in-text cross-check + references */}
                       {expandedFiles.has(f.id) && f.references.length > 0 && (
-                        <div className="px-4 py-3 space-y-1.5 max-h-80 overflow-y-auto border-t dark:border-slate-700/50">
-                          {f.references.map((ref, i) => (
-                            <div key={i} className="flex items-start space-x-2 text-xs">
-                              <span className="text-slate-400 font-mono mt-0.5 shrink-0">{i + 1}.</span>
-                              <p className="text-slate-600 dark:text-slate-400 break-words leading-relaxed">{ref}</p>
+                        <div className="border-t dark:border-slate-700/50">
+                          {f.inTextReport && (
+                            <div className="px-4 py-3 bg-indigo-50/70 dark:bg-indigo-950/30 border-b dark:border-slate-700/50 space-y-2 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-bold text-indigo-900 dark:text-indigo-200">
+                                  In-Text Citations ↔ Bibliography Cross-Check ({f.inTextReport.style === 'numbered' ? 'Numbered [1]' : 'Author–Year'})
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 font-semibold">
+                                  {f.inTextReport.citedBibCount} / {f.inTextReport.totalBibEntries} cited in body
+                                </span>
+                              </div>
+                              {f.inTextReport.missingFromBibliography.length === 0 && f.inTextReport.uncitedInBody.length === 0 ? (
+                                <p className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                  ✓ All bibliography entries appear cited in the text and no missing in-text citations were detected.
+                                </p>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  {f.inTextReport.missingFromBibliography.length > 0 && (
+                                    <div className="p-2 rounded bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-700/40 text-rose-900 dark:text-rose-200">
+                                      <div className="font-bold flex items-center space-x-1">
+                                        <AlertTriangle size={13} />
+                                        <span>Cited in text, missing from Bibliography ({f.inTextReport.missingFromBibliography.length}):</span>
+                                      </div>
+                                      <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {f.inTextReport.missingFromBibliography.map((m, mi) => (
+                                          <span key={mi} title={m.contextSnippet || ''} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-700/50 font-mono text-[11px] cursor-help">
+                                            {m.label}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {f.inTextReport.uncitedInBody.length > 0 && (
+                                    <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/40 text-amber-900 dark:text-amber-200">
+                                      <div className="font-bold">
+                                        In Bibliography, not matched in body text ({f.inTextReport.uncitedInBody.length}):
+                                      </div>
+                                      <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {f.inTextReport.uncitedInBody.map((u, ui) => (
+                                          <span key={ui} title={u.rawReference} className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-700/50 font-mono text-[11px] cursor-help">
+                                            #{u.index} {u.label}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          ))}
+                          )}
+                          <div className="px-4 py-3 space-y-1.5 max-h-80 overflow-y-auto">
+                            {f.references.map((ref, i) => (
+                              <div key={i} className="flex items-start space-x-2 text-xs">
+                                <span className="text-slate-400 font-mono mt-0.5 shrink-0">{i + 1}.</span>
+                                <p className="text-slate-600 dark:text-slate-400 break-words leading-relaxed">{ref}</p>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -583,12 +658,39 @@ export const BunchPdfView: React.FC<BunchPdfViewProps> = ({ onBack, darkMode }) 
                     {/* Expanded results */}
                     {expandedFiles.has(fileId) && (
                       <div className="p-3 space-y-3 bg-white dark:bg-slate-800/80">
+                        {(() => {
+                          const fileMeta = files.find(fl => fl.id === fileId);
+                          const report = fileMeta?.inTextReport;
+                          if (!report || (report.missingFromBibliography.length === 0 && report.uncitedInBody.length === 0)) return null;
+                          return (
+                            <div className="p-3 rounded-lg bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 text-xs space-y-1.5">
+                              <div className="font-bold text-indigo-900 dark:text-indigo-200">
+                                Manuscript Cross-Check ({report.citedBibCount}/{report.totalBibEntries} bibliography items cited in text)
+                              </div>
+                              {report.missingFromBibliography.length > 0 && (
+                                <div className="text-rose-700 dark:text-rose-300">
+                                  <strong>Missing from Bibliography ({report.missingFromBibliography.length}):</strong>{' '}
+                                  {report.missingFromBibliography.map(m => m.label).join(', ')}
+                                </div>
+                              )}
+                              {report.uncitedInBody.length > 0 && (
+                                <div className="text-amber-800 dark:text-amber-300">
+                                  <strong>Uncited in Body ({report.uncitedInBody.length}):</strong>{' '}
+                                  {report.uncitedInBody.map(u => `#${u.index} ${u.label}`).join(', ')}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                         {group.items.map((item, idx) => (
                           <CheckResultCard
                             key={`${fileId}-${idx}`}
                             reference={item.ref}
                             result={item.result}
                             loading={item.loading}
+                            onUpdateResult={(updatedResult) => {
+                              setResults(prev => prev.map(r => (r.fileId === fileId && r.ref === item.ref ? { ...r, result: updatedResult } : r)));
+                            }}
                           />
                         ))}
                       </div>

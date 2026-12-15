@@ -64,7 +64,7 @@ const END_SECTION_REGEX = buildEndSectionRegex();
  * Extract text from a PDF file using pdf.js
  * Only extracts text from the last N pages (default: 50) where references typically are
  */
-export const extractTextFromPdf = async (file: File, lastNPages: number = 50): Promise<string> => {
+export const extractTextFromPdf = async (file: File, lastNPages: number = 150): Promise<string> => {
   // Dynamic import of pdf.js
   const pdfjsLib = await import('pdfjs-dist');
   
@@ -118,7 +118,7 @@ export const extractTextFromDocx = async (file: File): Promise<string> => {
  * Find the References section in extracted text
  * Returns the text of just the references section, or null if not found
  */
-export const findReferencesSection = (text: string): { found: boolean; sectionText: string; headingMatch: string } => {
+export const findReferencesSection = (text: string): { found: boolean; sectionText: string; bodyText: string; headingMatch: string } => {
   // Remove page break markers for section detection
   const cleanText = text.replace(/---\s*PAGE BREAK\s*---/g, '\n');
   
@@ -142,6 +142,7 @@ export const findReferencesSection = (text: string): { found: boolean; sectionTe
     return {
       found: false,
       sectionText: cleanText,
+      bodyText: '',
       headingMatch: ''
     };
   }
@@ -160,10 +161,12 @@ export const findReferencesSection = (text: string): { found: boolean; sectionTe
   }
   
   const sectionLines = afterHeading.slice(0, endIdx);
+  const bodyLines = lines.slice(0, lastHeadingIdx);
   
   return {
     found: true,
     sectionText: sectionLines.join('\n'),
+    bodyText: bodyLines.join('\n'),
     headingMatch: lastHeadingMatch
   };
 };
@@ -288,6 +291,7 @@ export const getSupportedFileType = (file: File): 'pdf' | 'docx' | null => {
 export const extractReferencesFromFile = async (file: File): Promise<{
   totalPages?: number;
   extractedText: string;
+  bodyText?: string;
   referencesFound: boolean;
   headingMatch: string;
   references: string[];
@@ -308,7 +312,7 @@ export const extractReferencesFromFile = async (file: File): Promise<{
     // Step 1: Extract text
     let rawText: string;
     if (fileType === 'pdf') {
-      rawText = await extractTextFromPdf(file, 50);
+      rawText = await extractTextFromPdf(file, 150);
     } else {
       rawText = await extractTextFromDocx(file);
     }
@@ -324,13 +328,14 @@ export const extractReferencesFromFile = async (file: File): Promise<{
     }
     
     // Step 2: Find references section
-    const { found, sectionText, headingMatch } = findReferencesSection(rawText);
+    const { found, sectionText, bodyText, headingMatch } = findReferencesSection(rawText);
     
     // Step 3: Split into individual references
     const references = splitIntoReferences(sectionText);
     
     return {
       extractedText: rawText,
+      bodyText,
       referencesFound: found,
       headingMatch,
       references

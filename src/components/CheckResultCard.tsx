@@ -5,7 +5,7 @@ import {
     formatUnavailableSourcesSummary,
     type CheckResult
 } from '../services/SearchService';
-import { CheckCircle, XCircle, ExternalLink, Search, Copy, Check, AlertTriangle, Edit2 } from 'lucide-react';
+import { CheckCircle, XCircle, ExternalLink, Search, Copy, Check, AlertTriangle, Edit2, Sparkles } from 'lucide-react';
 
 interface Props {
     reference: string;
@@ -26,6 +26,9 @@ const SourceBadge: React.FC<{ source: CheckResult['source']; fallback?: CheckRes
         'SemanticScholar': 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300',
         'OpenAlex': 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
         'Arxiv': 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300',
+        'OpenReview': 'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300',
+        'PubMed': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300',
+        'OpenLibrary': 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
         'DBLP': 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
         'DataCite': 'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300',
         'Web': 'bg-slate-200 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200',
@@ -309,6 +312,68 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                         <span className="text-sm uppercase tracking-wider">Warning: This source is from a known predatory journal</span>
                                     </div>
                                 )}
+                                {result.expressionOfConcern && (
+                                    <div className="p-2.5 mb-2 bg-amber-600 text-white font-bold rounded-md flex items-center space-x-2 shadow-sm border border-amber-700">
+                                        <AlertTriangle size={18} />
+                                        <span className="text-xs uppercase tracking-wider">Editorial Notice: Expression of Concern Recorded (PubMed)</span>
+                                    </div>
+                                )}
+                                {result.hasErratum && !result.retracted && (
+                                    <div className="p-2 mb-2 bg-sky-100 dark:bg-sky-900/40 text-sky-900 dark:text-sky-200 font-semibold rounded-md flex items-center space-x-2 border border-sky-300 dark:border-sky-700/50 text-xs">
+                                        <AlertTriangle size={15} className="shrink-0" />
+                                        <span>Published Erratum / Correction indexed on PubMed</span>
+                                    </div>
+                                )}
+                                {result.publishedVersion && (
+                                    <div className="p-3 mb-2 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-500/40 rounded-lg space-y-2">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-start space-x-2 text-xs text-indigo-900 dark:text-indigo-200">
+                                                <Sparkles size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <span className="font-bold">Peer-reviewed version available:</span>{' '}
+                                                    <span>{result.publishedVersion.venue} ({result.publishedVersion.year})</span>
+                                                    {result.publishedVersion.doi && (
+                                                        <a
+                                                            href={`https://doi.org/${result.publishedVersion.doi}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="ml-1.5 underline text-indigo-600 dark:text-indigo-300 hover:opacity-80"
+                                                        >
+                                                            DOI
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {onUpdateResult && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const pub = result.publishedVersion!;
+                                                        onUpdateResult({
+                                                            ...result,
+                                                            journal: pub.venue,
+                                                            year: pub.year,
+                                                            doi: pub.doi || result.doi,
+                                                            url: pub.url || result.url,
+                                                            correctedApa: pub.apa,
+                                                            correctedMla: pub.mla,
+                                                            correctedIso690: pub.iso690,
+                                                            correctedBibtex: pub.bibtex,
+                                                            publishedVersion: undefined
+                                                        });
+                                                    }}
+                                                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+                                                >
+                                                    Upgrade Citation to Published Version
+                                                </button>
+                                            )}
+                                            <CopyButton text={result.publishedVersion.bibtex} label="Copy Published BibTeX" />
+                                            <CopyButton text={result.publishedVersion.apa} label="Copy Published APA" />
+                                        </div>
+                                    </div>
+                                )}
                                 {/* Editable format tabs */}
                                 <div className="mt-3">
                                     <div className="flex border-b border-slate-200 dark:border-slate-700/50 mb-2">
@@ -371,6 +436,14 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                             {result.citations} Citations
                                         </span>
                                     )}
+                                    {result.fromCache && (
+                                        <span
+                                            className="bg-slate-100 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-full text-[11px]"
+                                            title="Instant result from 24-hour local browser cache"
+                                        >
+                                            ⚡ Cached
+                                        </span>
+                                    )}
                                 </div>
 
                                 {/* Action buttons */}
@@ -419,6 +492,68 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                         <span className="text-sm uppercase tracking-wider">Warning: This source is from a known predatory journal</span>
                                     </div>
                                 )}
+                                {result.expressionOfConcern && (
+                                    <div className="p-2.5 mb-2 bg-amber-600 text-white font-bold rounded-md flex items-center space-x-2 shadow-sm border border-amber-700">
+                                        <AlertTriangle size={18} />
+                                        <span className="text-xs uppercase tracking-wider">Editorial Notice: Expression of Concern Recorded (PubMed)</span>
+                                    </div>
+                                )}
+                                {result.hasErratum && !result.retracted && (
+                                    <div className="p-2 mb-2 bg-sky-100 dark:bg-sky-900/40 text-sky-900 dark:text-sky-200 font-semibold rounded-md flex items-center space-x-2 border border-sky-300 dark:border-sky-700/50 text-xs">
+                                        <AlertTriangle size={15} className="shrink-0" />
+                                        <span>Published Erratum / Correction indexed on PubMed</span>
+                                    </div>
+                                )}
+                                {result.publishedVersion && (
+                                    <div className="p-3 mb-2 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-500/40 rounded-lg space-y-2">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-start space-x-2 text-xs text-indigo-900 dark:text-indigo-200">
+                                                <Sparkles size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <span className="font-bold">Peer-reviewed version available:</span>{' '}
+                                                    <span>{result.publishedVersion.venue} ({result.publishedVersion.year})</span>
+                                                    {result.publishedVersion.doi && (
+                                                        <a
+                                                            href={`https://doi.org/${result.publishedVersion.doi}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="ml-1.5 underline text-indigo-600 dark:text-indigo-300 hover:opacity-80"
+                                                        >
+                                                            DOI
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {onUpdateResult && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const pub = result.publishedVersion!;
+                                                        onUpdateResult({
+                                                            ...result,
+                                                            journal: pub.venue,
+                                                            year: pub.year,
+                                                            doi: pub.doi || result.doi,
+                                                            url: pub.url || result.url,
+                                                            correctedApa: pub.apa,
+                                                            correctedMla: pub.mla,
+                                                            correctedIso690: pub.iso690,
+                                                            correctedBibtex: pub.bibtex,
+                                                            publishedVersion: undefined
+                                                        });
+                                                    }}
+                                                    className="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+                                                >
+                                                    Upgrade Citation to Published Version
+                                                </button>
+                                            )}
+                                            <CopyButton text={result.publishedVersion.bibtex} label="Copy Published BibTeX" />
+                                            <CopyButton text={result.publishedVersion.apa} label="Copy Published APA" />
+                                        </div>
+                                    </div>
+                                )}
 
                                 {isSourceUnavailable ? (
                                     <div
@@ -447,7 +582,7 @@ export const CheckResultCard: React.FC<Props> = ({ reference, rawRef, result, lo
                                 ) : (
                                     <div className="space-y-2">
                                         <p className="text-sm text-slate-600 dark:text-slate-300/90">
-                                            No matching reference found in responding sources (CrossRef, Semantic Scholar, OpenAlex, DBLP, arXiv).
+                                            No matching reference found in responding sources (CrossRef, OpenAlex, Semantic Scholar, arXiv, OpenReview, PubMed, Open Library, DBLP).
                                         </p>
                                         {unavailableSummary && (
                                             <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-600/40 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex items-start space-x-2">

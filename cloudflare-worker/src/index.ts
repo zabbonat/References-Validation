@@ -6,6 +6,7 @@
  *   - /arxiv            -> https://export.arxiv.org/api/query
  *   - /s2/paper/search  -> https://api.semanticscholar.org/graph/v1/paper/search
  *   - /dblp             -> https://dblp.org/search/publ/api
+ *   - /openreview       -> https://api2.openreview.net/notes/search
  *
  * Security & runtime guarantees:
  *   - Strict Origin allowlist (no open proxy behavior)
@@ -16,7 +17,7 @@
  */
 
 interface UpstreamTarget {
-  source: "arxiv" | "semanticscholar" | "dblp";
+  source: "arxiv" | "semanticscholar" | "dblp" | "openreview";
   upstreamUrl: string;
   acceptHeader: string;
   forwardApiKey: boolean;
@@ -26,6 +27,7 @@ interface UpstreamTarget {
 const ARXIV_PARAMS = ["search_query", "id_list", "start", "max_results", "sortBy", "sortOrder"] as const;
 const S2_SEARCH_PARAMS = ["query", "limit", "fields", "offset", "year"] as const;
 const DBLP_PARAMS = ["q", "format", "h", "f"] as const;
+const OPENREVIEW_PARAMS = ["term", "terms", "content", "source", "limit", "offset", "group"] as const;
 
 function parseAllowedOrigins(raw: string): Set<string> {
   return new Set(
@@ -107,6 +109,21 @@ function resolveUpstreamTarget(requestUrl: URL): UpstreamTarget | null {
     };
   }
 
+  if (path === "/openreview") {
+    const upstream = new URL("https://api2.openreview.net/notes/search");
+    copyAllowedParams(requestUrl.searchParams, upstream.searchParams, OPENREVIEW_PARAMS);
+    if (!upstream.searchParams.has("term") && !upstream.searchParams.has("terms")) {
+      return null;
+    }
+    return {
+      source: "openreview",
+      upstreamUrl: upstream.toString(),
+      acceptHeader: "application/json",
+      forwardApiKey: false,
+      cacheTtlSeconds: 900,
+    };
+  }
+
   return null;
 }
 
@@ -147,7 +164,7 @@ export default {
         {
           status: "ok",
           service: "references-validation-proxy",
-          endpoints: ["/arxiv", "/s2/paper/search", "/dblp"],
+          endpoints: ["/arxiv", "/s2/paper/search", "/dblp", "/openreview"],
         },
         { status: 200, headers: corsHeaders }
       );

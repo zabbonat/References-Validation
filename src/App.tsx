@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { parseBibTex } from './services/BibTexService';
 import { parsePlainTextRefs, parsePlainTextRef, detectDuplicates } from './services/PlainTextParser';
-import { checkWithFallback, BATCH_REQUEST_DELAY, DOMESTIC_TRANSLATED_TOOLTIP, SOURCE_UNAVAILABLE_TOOLTIP, type CheckResult } from './services/SearchService';
+import { checkWithFallback, DOMESTIC_TRANSLATED_TOOLTIP, SOURCE_UNAVAILABLE_TOOLTIP, type CheckResult } from './services/SearchService';
 import { generateBibFileContent, generateAPAFileContent, generateMLAFileContent, generateISO690FileContent, generateRISFileContent, downloadFile, downloadBibFile, copyToClipboard } from './services/BibExportService';
+import { runConcurrentBatch } from './services/ResultCacheService';
+import { generateRefereeReportParagraph } from './services/RefereeReportService';
 import { CheckResultCard } from './components/CheckResultCard';
 import { ReportView } from './components/ReportView';
 import { BunchPdfView } from './components/BunchPdfView';
-import { Search, ClipboardList, Download, Copy, Check, Quote, Lightbulb, Filter, FileText, Sun, Moon, Upload, X, BookOpen } from 'lucide-react';
+import { SettingsModal } from './components/SettingsModal';
+import { Search, ClipboardList, Download, Copy, Check, Quote, Lightbulb, Filter, FileText, Sun, Moon, Upload, X, BookOpen, Settings } from 'lucide-react';
 
 const QUICK_CHECK_EXAMPLE = `Silver, D., Huang, A., Maddison, C. J., Guez, A., Sifre, L., Van Den Driessche, G., ... & Hassabis, D. (2016). Mastering the game of Go with deep neural networks and tree search. Nature, 529(7587), 484-489.`;
 
@@ -138,6 +141,8 @@ function App() {
   const [batchResults, setBatchResults] = useState<BatchItem[]>(session?.batchResults || []);
   const [showBatchView, setShowBatchView] = useState(session?.showBatchView || false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [copyRefereeSuccess, setCopyRefereeSuccess] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [filter, setFilter] = useState<FilterType>(session?.filter || 'all');
   const [batchProgress, setBatchProgress] = useState(session?.batchProgress || { current: 0, total: 0 });
   const [showReport, setShowReport] = useState(session?.showReport || false);
@@ -415,34 +420,36 @@ function App() {
       setBatchProgress({ current: 0, total: parsed.length });
 
       const newResults = [...initialResults];
-      for (let i = 0; i < parsed.length; i++) {
-        if (batchCancelledRef.current) {
-          for (let j = i; j < parsed.length; j++) {
-            newResults[j] = { ...newResults[j], loading: false };
-          }
+      await runConcurrentBatch(
+        parsed,
+        async (p, i) => {
+          const searchQuery = `${p.entryTags.title} ${p.entryTags.author || ""}`;
+          const res = await checkWithFallback(searchQuery, {
+            title: p.entryTags.title,
+            authors: p.entryTags.author,
+            journal: p.entryTags.journal || p.entryTags.booktitle,
+            year: p.entryTags.year,
+            doi: p.entryTags.doi,
+            citationKey: p.citationKey
+          }, newResults[i].rawRef || newResults[i].ref);
+
+          newResults[i] = { ...newResults[i], result: res, loading: false };
           setBatchResults([...newResults]);
-          setBatchProgress({ current: i, total: parsed.length });
-          break;
+          return Boolean(res.fromCache);
+        },
+        {
+          isCancelled: () => batchCancelledRef.current,
+          onProgress: (completed, total) => setBatchProgress({ current: completed, total })
         }
-        if (i > 0) await new Promise(resolve => setTimeout(resolve, BATCH_REQUEST_DELAY));
-
-        const p = parsed[i];
-        const searchQuery = `${p.entryTags.title} ${p.entryTags.author || ""}`;
-
-        const res = await checkWithFallback(searchQuery, {
-          title: p.entryTags.title,
-          authors: p.entryTags.author,
-          journal: p.entryTags.journal || p.entryTags.booktitle,
-          year: p.entryTags.year,
-          doi: p.entryTags.doi,
-          citationKey: p.citationKey
-        }, newResults[i].rawRef || newResults[i].ref);
-
-        newResults[i] = { ...newResults[i], result: res, loading: false };
+      );
+      if (batchCancelledRef.current) {
+        for (let j = 0; j < newResults.length; j++) {
+          if (newResults[j].loading) newResults[j] = { ...newResults[j], loading: false };
+        }
         setBatchResults([...newResults]);
-        setBatchProgress({ current: i + 1, total: parsed.length });
+      } else {
+        showToast(`✓ Batch complete! ${parsed.length} references checked.`, 'success');
       }
-      if (!batchCancelledRef.current) showToast(`✓ Batch complete! ${parsed.length} references checked.`, 'success');
     } else {
       // Plain-text input — use smart parser
       const plainRefs = parsePlainTextRefs(cleanedInput);
@@ -467,40 +474,40 @@ function App() {
       setBatchProgress({ current: 0, total: plainRefs.length });
 
       const newResults = [...initialResults];
-      for (let i = 0; i < plainRefs.length; i++) {
-        if (batchCancelledRef.current) {
-          for (let j = i; j < plainRefs.length; j++) {
-            newResults[j] = { ...newResults[j], loading: false };
+      await runConcurrentBatch(
+        plainRefs,
+        async (pRef, i) => {
+          const hasStructured = pRef.title && pRef.title.length > 5;
+          let res: CheckResult;
+          if (hasStructured) {
+            const searchQuery = `${pRef.title} ${pRef.authors || ''}`;
+            res = await checkWithFallback(searchQuery, {
+              title: pRef.title,
+              authors: pRef.authors,
+              journal: pRef.journal,
+              year: pRef.year
+            }, pRef.raw);
+          } else {
+            res = await checkWithFallback(pRef.raw);
           }
-          setBatchResults([...newResults]);
-          setBatchProgress({ current: i, total: plainRefs.length });
-          break;
-        }
-        if (i > 0) await new Promise(resolve => setTimeout(resolve, BATCH_REQUEST_DELAY));
-        
-        const pRef = plainRefs[i];
-        
-        // Use parsed metadata if available, otherwise fall back to raw text
-        const hasStructured = pRef.title && pRef.title.length > 5;
-        
-        let res: CheckResult;
-        if (hasStructured) {
-          const searchQuery = `${pRef.title} ${pRef.authors || ''}`;
-          res = await checkWithFallback(searchQuery, {
-            title: pRef.title,
-            authors: pRef.authors,
-            journal: pRef.journal,
-            year: pRef.year
-          }, pRef.raw);
-        } else {
-          res = await checkWithFallback(pRef.raw);
-        }
 
-        newResults[i] = { ...newResults[i], result: res, loading: false };
+          newResults[i] = { ...newResults[i], result: res, loading: false };
+          setBatchResults([...newResults]);
+          return Boolean(res.fromCache);
+        },
+        {
+          isCancelled: () => batchCancelledRef.current,
+          onProgress: (completed, total) => setBatchProgress({ current: completed, total })
+        }
+      );
+      if (batchCancelledRef.current) {
+        for (let j = 0; j < newResults.length; j++) {
+          if (newResults[j].loading) newResults[j] = { ...newResults[j], loading: false };
+        }
         setBatchResults([...newResults]);
-        setBatchProgress({ current: i + 1, total: plainRefs.length });
+      } else {
+        showToast(`✓ Batch complete! ${plainRefs.length} references checked.`, 'success');
       }
-      if (!batchCancelledRef.current) showToast(`✓ Batch complete! ${plainRefs.length} references checked.`, 'success');
     }
   }
 
@@ -603,13 +610,30 @@ function App() {
             </div>
             <div className="flex items-center space-x-2">
               {allBatchDone && (
-                <button
-                  onClick={() => setShowReport(true)}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
-                >
-                  <FileText size={14} />
-                  <span>Report</span>
-                </button>
+                <>
+                  <button
+                    onClick={async () => {
+                      const text = generateRefereeReportParagraph(batchResults);
+                      const ok = await copyToClipboard(text);
+                      if (ok) {
+                        setCopyRefereeSuccess(true);
+                        setTimeout(() => setCopyRefereeSuccess(false), 2200);
+                      }
+                    }}
+                    title="Copy formal neutral summary paragraph for peer review"
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white dark:bg-amber-500/20 dark:text-amber-300 dark:hover:bg-amber-500/30 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
+                  >
+                    {copyRefereeSuccess ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copyRefereeSuccess ? 'Referee Report Copied!' : 'Referee Report'}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowReport(true)}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20 font-medium rounded-lg transition-colors flex items-center space-x-1.5 text-sm"
+                  >
+                    <FileText size={14} />
+                    <span>Report</span>
+                  </button>
+                </>
               )}
               {allBatchDone && (
                 <>
@@ -691,6 +715,13 @@ function App() {
               >
                 <img src="https://img.shields.io/github/stars/zabbonat/References-Validation?style=social&label=Leave%20a%20star" alt="GitHub stars" />
               </a>
+              <button
+                onClick={() => setShowSettings(true)}
+                className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                title="API Keys, Parallel Speed & Cache Settings"
+              >
+                <Settings size={18} />
+              </button>
               <button
                 onClick={() => setDarkMode(!darkMode)}
                 className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-400 rounded-lg transition-colors"
@@ -848,6 +879,11 @@ function App() {
             )}
           </div>
         </main>
+        <SettingsModal
+          isOpen={showSettings}
+          onClose={() => setShowSettings(false)}
+          onSaved={(msg) => showToast(msg, 'success')}
+        />
       </div>
     );
   }
@@ -1071,6 +1107,11 @@ Or GB/T 7714 / Chinese domestic reference:
           </div>
         </div>
       )}
+      <SettingsModal
+        isOpen={showSettings}
+        onClose={() => setShowSettings(false)}
+        onSaved={(msg) => showToast(msg, 'success')}
+      />
     </div>
   );
 }
