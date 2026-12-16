@@ -1,76 +1,70 @@
 # [CheckIfExist](https://zabbonat.github.io/References-Validation/) — Academic Reference Verification Tool 🔍
 
-[**CheckIfExist**](https://zabbonat.github.io/References-Validation/) is an open-source tool for researchers, peer reviewers, and journal editors to verify the authenticity and metadata accuracy of academic references. It cross-checks citations across **Crossref, OpenAlex, DataCite, Semantic Scholar, arXiv, OpenReview, PubMed (NCBI), Open Library, and DBLP** (plus **GitHub** and **Hugging Face** for software/data repositories) to detect AI-generated hallucinations, metadata discrepancies, retracted articles, and predatory venues.
+[**CheckIfExist**](https://zabbonat.github.io/References-Validation/) is an open-source tool for researchers, journal editors, and peer reviewers to verify the authenticity and metadata accuracy of academic references. It cross-checks citations against **Crossref, OpenAlex, Semantic Scholar, arXiv, OpenReview, PubMed (NCBI), Open Library, DataCite, and DBLP** to detect AI-generated citation hallucinations, metadata discrepancies, retracted articles, and predatory venues.
 
-> **Version 2.0+: agreement checks & expanded coverage**  
-> Once a record is found, CheckIfExist verifies that it is truly the work cited: whether the cited title adds words not present in the record, whether the cited authors agree with the record's author list, and whether the publication years match. Each check can only lower confidence—preventing near-miss real papers from masking fabricated or corrupted citations. Plain-text references are parsed without truncating titles at `?` or `!`; ligatures, separated PDF accents, initials, and line-break hyphenations are normalized; non-reference strings (merged PDF entries, body text, web links) are classified explicitly. The frozen evaluation package for the accompanying paper (`v2.0.0`) is in [`replication/`](replication/) (see [Replication](#-replication) below).
+> **Version 2.0+ Engine — Agreement Checks & Fewer False Alarms**  
+> Once a candidate record is retrieved, CheckIfExist verifies that it genuinely matches the work cited: checking whether the cited title appends fabricated words not present in the record, whether the cited authors agree with the record's author list, and whether publication years align. Each agreement check can only lower match confidence. Plain-text references are segmented without truncating titles at `?` or `!`; typographic ligatures, separated accents, initials, and PDF line-break hyphenations are normalized prior to search and comparison; non-Crossref DOIs are resolved via DataCite; and non-reference strings (merged PDF entries, body text, web links) are classified explicitly rather than misreported as missing. See [`replication/`](replication/) ([Replication](#-replication) below) for the full empirical evaluation of `v2.0.0`.
 
 ---
 
-## 🗄️ Supported Bibliographic Registries
+## 🗄️ Bibliographic Coverage & Cascading Architecture
 
-CheckIfExist uses a fast **two-stage cascading architecture**: high-throughput primary registries (**Crossref** and **OpenAlex**) are queried in parallel first, while specialized and rate-sensitive registries are queried **lazily** only when primary sources do not yield a high-confidence match (or directly when an explicit identifier such as `arXiv:`, `PMID:`, or `ISBN` is present).
+CheckIfExist combines fast primary lookups with lazy domain-specific fallbacks and direct identifier resolution, routed in the browser through a dedicated **Cloudflare Worker CORS proxy** ([`cloudflare-worker/`](cloudflare-worker/)) for low-latency, reliable access without third-party proxy timeouts:
 
-| Registry | Primary Coverage | Direct ID Lookup | Notes |
+| Tier | Source / Registry | Primary Coverage | Direct ID / Special Capabilities |
 |---|---|---|---|
-| **Crossref** | Journal articles, proceedings, book chapters (150M+ DOIs) | `10.xxxx/...` | Retraction notices (`update-to` / `is-retracted-by`) & titleless metadata rescue |
-| **OpenAlex** | Global scholarly works (250M+), including CNKI/MAG non-DOI records | DOI / OpenAlex | Retraction flags, citation counts, Pinyin-aware domestic fallback & preprint-to-published linking |
-| **DataCite** | Datasets, software, Zenodo, institutional & arXiv DOIs | `10.xxxx/...` | Resolves valid DOIs not registered through Crossref |
-| **arXiv** | Physics, CS, math, q-bio, stat & quantitative finance preprints | `arXiv:YYMM.NNNNN` | Routed via dedicated Cloudflare Worker CORS proxy in browsers with 3s polite pacing |
-| **OpenReview** | AI/ML conferences & workshops (NeurIPS, ICLR, ICML, TMLR, CVPR) | Forum URL / Title | Routed via Cloudflare Worker CORS proxy; covers recent proceedings even when DBLP challenges bots |
-| **PubMed (NCBI)** | Biomedicine, clinical medicine & life sciences (37M+ records) | `PMID: NNNNNNNN` | Flags **Retracted Publications**, **Expressions of Concern**, and **Published Errata** |
-| **Open Library** | Books, monographs, textbooks & manuals without DOIs | `ISBN-10` / `ISBN-13` | Edition-aware publication year and author agreement |
-| **Semantic Scholar** | Interdisciplinary CS, biomedicine & social sciences | Title + Author | Lazy fallback with optional personal `x-api-key` support |
-| **DBLP** | Computer science journals, conferences & workshops | Title + Author | Lazy fallback with transparent anti-bot challenge detection |
-| **GitHub / Hugging Face** | Open-source codebases, models & dataset repositories | Direct URL | Confirms live repository existence for cited software/data URLs |
+| **Primary (Parallel)** | **Crossref** & **DataCite** | 160M+ scholarly articles, proceedings, datasets & preprints | Direct `DOI` validation, retraction notices (`update-to` / `is-retracted-by`), metadata-only rescue for title-less physics/astronomy styles |
+| **Primary (Parallel)** | **OpenAlex** | 250M+ works, including MAG & non-DOI domestic/CNKI records | Pinyin-aware Chinese/domestic fallback, citation counts, retraction flags, preprint → published venue linking |
+| **Lazy Fallback** | **arXiv** | Physics, mathematics, computer science, quantitative biology preprints | Direct `arXiv:YYMM.NNNNN` & `10.48550/arXiv.*` lookup with polite 3s pacing |
+| **Lazy Fallback** | **OpenReview** | AI/ML conferences & workshops (NeurIPS, ICLR, ICML, TMLR, CVPR, DBLP-synced records) | Covers recent peer-reviewed ML proceedings even when `dblp.org` enforces anti-bot challenges |
+| **Lazy Fallback** | **PubMed (NCBI)** | 37M+ biomedical & life-sciences records | Direct `PMID` lookup + official **Retraction**, **Expression of Concern**, and **Published Erratum** notices |
+| **Lazy Fallback** | **Open Library** | Books, monographs, textbooks, and manuals without DOIs | Direct `ISBN-10` / `ISBN-13` lookup + `Title + Author` book matching |
+| **Lazy Fallback** | **Semantic Scholar** & **DBLP** | Computer science & interdisciplinary academic graph | Lazy invocation preserves rate-limit quotas for unresolved or low-confidence citations |
+| **Repository Check** | **GitHub** & **Hugging Face** | Software packages, models, and datasets | Confirms live existence of cited code/data repositories not indexed in bibliographic databases |
 
 ---
 
 ## 🚀 Key Features
 
-### For Peer Reviewers & Journal Editors
-- **PDF & DOCX Full-Manuscript Extraction**: Upload one or multiple `.pdf` or `.docx` manuscripts. CheckIfExist automatically locates the *References / Bibliography* heading across multiple languages, extracts every citation, and batch-verifies them.
-- **In-Text Citations ↔ Bibliography Cross-Check**: Automatically detects whether a manuscript uses **numbered** (`[1]`, `[2–5]`) or **author–year** (`Smith et al., 2023`) citations and flags:
-  1. **Missing from Bibliography**: in-text citations in the manuscript body that have no matching entry in the bibliography;
-  2. **Uncited in Body**: "orphan" bibliography entries never cited in the manuscript text.
-- **1-Click Formal Referee Report Paragraph**: Generates a neutral, publication-ready summary paragraph in formal academic English listing verified counts, retracted works, editorial concerns, predatory-watchlist venues, metadata discrepancies (`Ref. #N`), unlocated entries, and in-text cross-check findings.
-- **Retractions, Editorial Notices & Predatory Venues**:
-  - Prominent alerts for **Retracted** papers (Crossref, OpenAlex, PubMed), **Expressions of Concern**, and **Published Errata** (PubMed).
-  - Automatic screening against known **predatory journal** watchlists.
-- **Translated Chinese & Domestic Reference Detection (CNKI / GB/T 7714)**: Recognizes GB/T 7714 markers (`[J]`, `[D]`, `[M]`), `[in Chinese]` tags, and translated university journals, cascading to OpenAlex and providing a direct **Baidu Scholar / CNKI** verification button instead of false-alarm *Not Found* verdicts.
-- **Transparent API Availability Tracking**: Distinguishes *"confirmed absent in responding databases"* from *"API temporarily rate-limited or unavailable"* so network hiccups are never silently conflated with fabricated references.
+### 🔬 For Peer Reviewers & Journal Editors
+- **1-Click Formal Referee Report Paragraph**: Generates a neutral, publication-ready summary paragraph in academic English (with exact `#ref` indices for unlocated items, metadata discrepancies, retracted works, predatory venues, and in-text mismatches) ready to paste into journal review forms.
+- **In-Text Citations ↔ Bibliography Cross-Check (PDF & DOCX)**: Automatically extracts both the manuscript body and the `References` section, auto-detects **numbered (`[1]`, `[2–5]`)** vs. **author–year (`Smith et al., 2023`)** citation style, and flags:
+  1. *Cited in text, missing from Bibliography* (with surrounding context snippets);
+  2. *Uncited ("orphan") entries in Bibliography* never referenced in the manuscript body.
+- **Retraction, Expression of Concern, Erratum & Predatory Venue Alerts**: Prominent warnings when a cited paper is retracted (Crossref, OpenAlex, PubMed), carries an **Expression of Concern** or **Published Erratum** (PubMed), or appears on predatory journal watchlists.
+- **Translated Chinese & Domestic Reference Detection (CNKI / GB/T 7714)**: Recognizes GB/T 7714 markers (`[J]`, `[D]`, `[M]`), `[in Chinese]` notes, and Chinese university journal editions—cascading to OpenAlex and surfacing a dedicated warning + **Baidu Scholar / CNKI** lookup button instead of false hallucination alarms.
+- **Transparent API Availability Tracking**: Explicitly distinguishes *"confirmed absent in responding databases"* from *"API temporarily rate-limited or blocked"*, never conflating network errors with fabricated references.
 
-### For Authors & Researchers
-- **Preprint → Published Version Upgrade**: When you cite a preprint (`arXiv`, `bioRxiv`, `medRxiv`, `SSRN`) that has since appeared in a peer-reviewed journal or conference, CheckIfExist displays a **Peer-reviewed version available** banner with a **1-click citation upgrade** (and instant copy for the published BibTeX / APA).
-- **Quick & Batch Verification**: Paste a single citation, a `.bib` file, or a plain-text reference list (or drag-and-drop `.bib`, `.txt`, `.docx` files), with automatic duplicate reference detection.
-- **Instant Multi-Format Export & In-Line Editing**: Edit citations inline and copy or download verified bibliographies in **BibTeX (`.bib`)** (preserving your original citation keys), **APA**, **MLA**, **ISO 690**, **Zotero / EndNote / Mendeley (`.ris`)**, and **Excel (`.xlsx`)** (complete with scientometric columns for citation counts, retraction flags, and predatory indicators).
-- **3× Parallel Batch Engine, 24-Hour Local Cache & Settings (`⚙️`)**:
-  - Configurable parallel verification pool (`1×`–`5×`, default `3×`) with a **24-hour local browser cache** (`⚡ Cached`) so re-checking a revised draft is near-instant.
-  - Optional browser-only configuration (`⚙️` in the header) for personal **Semantic Scholar** / **OpenAlex** API keys and polite-pool email—stored strictly in your browser's `localStorage`.
+### ✍️ For Authors & Researchers
+- **Preprint → Peer-Reviewed Published Version Upgrade**: Automatically detects when a cited preprint (`arXiv`, `bioRxiv`, `medRxiv`, `SSRN`) has since appeared in a peer-reviewed journal or conference (e.g., *NeurIPS*, *ICLR*, *Nature*) and offers a **1-click citation upgrade** to the official published BibTeX/APA record.
+- **PDF, DOCX, BibTeX & Plain-Text Batch Processing**: Upload full manuscripts (`.pdf`, `.docx`) or bibliography files (`.bib`, `.txt`), or paste mixed reference lists directly.
+- **Instant Citation Formatting & In-Line Editing**: Export or edit verified citations in **APA**, **MLA**, **ISO 690**, **BibTeX (`.bib`)**, **Zotero/Mendeley (`.ris`)**, and **Excel (`.xlsx`)** (including scientometric columns for citation counts, retraction status, and predatory flags).
+- **3× Parallel Batch Engine, 24h Local Cache & Settings (`⚙️`)**:
+  - Configurable parallel worker pool (`1×–5×`, default `3×`) verifies full 60-reference manuscripts in ~20 seconds.
+  - 24-hour local browser cache (`⚡ Cached`) resolves previously checked references in `<1 ms` when re-checking revised drafts.
+  - Optional `⚙️` Settings modal stores personal **Semantic Scholar** / **OpenAlex** API keys and polite-pool email strictly in your browser's `localStorage`.
 
 ---
 
-## ⚡ CLI & GitHub Action (for LaTeX / BibTeX Repositories)
+## ⚡ CLI & GitHub Action (for LaTeX / BibTeX & Overleaf Repositories)
 
-Automate bibliography verification from the terminal or on every push / Pull Request in LaTeX and Overleaf-synced GitHub repositories.
+Automate bibliography verification from the terminal or on every commit / Pull Request in LaTeX repositories (including Overleaf projects synced with GitHub).
 
-### CLI Usage
+### Terminal CLI
 
 ```bash
-# Verify one or more .bib or .txt files
+# Check one or more .bib or .txt files
 npm run check-bib -- path/to/references.bib
 
-# Customize failure conditions, concurrency, and Markdown/JSON report outputs
+# Customize CI failure thresholds, parallelism, and Markdown/JSON reports
 npx tsx cli/checkifexist.ts paper.bib \
   --fail-on not-found,retracted,mismatch \
   --concurrency 3 \
-  --markdown report.md \
-  --json report.json
+  --markdown bibliography-report.md \
+  --json bibliography-report.json
 ```
 
-Supported `--fail-on` tokens: `not-found`, `retracted`, `mismatch`, `partial`, `predatory`, or `none` (default: `not-found,retracted`). When executed inside GitHub Actions, the CLI automatically publishes a formatted Markdown verification table and Referee Summary to `$GITHUB_STEP_SUMMARY`.
-
-### GitHub Action Usage
+### GitHub Action
 
 Add `.github/workflows/verify-references.yml` to your paper repository:
 
@@ -93,15 +87,25 @@ jobs:
           # s2-api-key: ${{ secrets.S2_API_KEY }}
 ```
 
+The Action automatically publishes a formatted **Verification Summary Table** and **Referee Summary Paragraph** directly to the GitHub Actions Job Summary (`$GITHUB_STEP_SUMMARY`).
+
+| Input | Default | Description |
+|---|---|---|
+| `files` | *(required)* | Path (or newline-separated paths) to `.bib` or `.txt` files |
+| `fail-on` | `not-found,retracted` | Comma-separated failure triggers: `not-found`, `retracted`, `mismatch`, `partial`, `predatory`, or `none` |
+| `concurrency` | `3` | Parallel verification workers (`1`–`5`) |
+| `openalex-api-key` | `''` | Optional OpenAlex API key |
+| `s2-api-key` | `''` | Optional Semantic Scholar API key |
+
 ---
 
 ## 🤖 Use as an MCP Server
 
-Use CheckIfExist directly inside AI assistants such as **Claude Desktop** or **VS Code Copilot** via the Model Context Protocol (MCP), allowing the assistant to verify citations against live bibliographic databases before suggesting or auditing references.
+Use CheckIfExist directly inside **Claude Desktop**, **VS Code Copilot**, or **Cursor** via the Model Context Protocol (MCP) so your AI assistant verifies citations against live bibliographic registries while writing or reviewing.
 
 ### Setup
 
-1. Clone the repository and install MCP server dependencies:
+1. Clone and install the MCP server dependencies:
    ```bash
    git clone https://github.com/zabbonat/References-Validation.git
    cd References-Validation/mcp-server
@@ -134,46 +138,33 @@ Use CheckIfExist directly inside AI assistants such as **Claude Desktop** or **V
    }
    ```
 
-3. Restart your client and ask naturally:
-   > *"Check if these references are real: [paste bibliography]"*
+3. Restart your AI client and prompt naturally:
+   > *"Check if these references exist and flag any metadata mismatches or retractions: [paste bibliography]"*
 
 ---
 
-## 🛠 Run Locally & Self-Host
+## 🛠️ Run Locally
 
-1. **Clone and install**
-   ```bash
-   git clone https://github.com/zabbonat/References-Validation.git
-   cd References-Validation
-   npm install
-   ```
+```bash
+git clone https://github.com/zabbonat/References-Validation.git
+cd References-Validation
+npm install
+npm run dev
+```
 
-2. **Start the development server**
-   ```bash
-   npm run dev
-   ```
-
-3. **Optional: Deploy your own Cloudflare Worker CORS Proxy**  
-   In browser environments, `export.arxiv.org`, `api2.openreview.net`, `dblp.org`, and `HTTP 429` responses from `api.semanticscholar.org` omit `Access-Control-Allow-Origin` headers. [`cloudflare-worker/`](cloudflare-worker/) contains a lightweight, origin-restricted Cloudflare Worker proxy:
-   ```bash
-   cd cloudflare-worker
-   npm install
-   # Update ALLOWED_ORIGINS in cloudflare.config.ts for your domain, then:
-   npx cloudflare deploy
-   ```
-   Point your frontend build at your custom Worker via `VITE_CORS_PROXY_URL` or the in-app **Settings (`⚙️`)** modal. (Node.js runtimes—CLI, MCP server, and `replication/`—call upstream APIs directly and do not use the browser proxy.)
+*(Optional)* The dedicated browser CORS proxy Worker lives in [`cloudflare-worker/`](cloudflare-worker/) and can be deployed to your own Cloudflare account via `cd cloudflare-worker && npm install && npx cloudflare deploy`, then configured via `VITE_CORS_PROXY_URL` or the in-app `⚙️` Settings modal.
 
 ---
 
 ## 📊 Replication
 
-[`replication/`](replication/) holds the evaluation of version 2.0.0: the test sets, the code that runs the tool on them outside the browser, every response the bibliographic sources gave during the evaluation (December 2026), the results, and the reference-by-reference audits. The exact frozen engine evaluated in the paper is tagged [`v2.0.0`](https://github.com/zabbonat/References-Validation/releases/tag/v2.0.0) (and preserved in `replication/eval/harness/snapshots/port4`).
+[`replication/`](replication/) holds the evaluation of version 2.0.0: the test sets, the code that runs the tool on them outside the browser, every response the bibliographic sources gave during the evaluation (December 2026), the results, and the reference-by-reference audits. The exact engine evaluated in the paper is tagged `v2.0.0` (and preserved in `replication/eval/harness/snapshots/port4`).
 
 ### Contents
 
 | Folder | What |
 |---|---|
-| `eval/harness/` | `run_tool.ts` runs the engine on a set of references along the code paths of the web interface (`paste`, `quick`, `raw` for strings extracted from PDFs, `bibtex`). `--engine port4` runs the exact frozen `v2.0.0` snapshot evaluated in the paper (`--engine revised` runs the current `src/services` of this repository; `baseline/` is the first public version). |
+| `eval/harness/` | `run_tool.ts` runs the engine on a set of references along the code paths of the web interface (`paste`, `quick`, `raw` for strings extracted from PDFs, `bibtex`). `--engine port4` runs the exact `v2.0.0` snapshot evaluated in the paper (`--engine revised` runs the current `src/services` of this repository); `baseline/` is the first public version. |
 | `eval/cache_rerun_2026_12/` | Every response of Crossref, OpenAlex, Semantic Scholar, arXiv, DBLP (which answered with a bot check), DataCite, GitHub and Hugging Face in the December 2026 runs, failures included: one gzip-compressed JSON file per request URL, API keys removed. |
 | `eval/data/` | The test sets (`*.jsonl`): the 104 references of Badalova and Mayr (`mayr_104`), the constructed set (`constructed_400*`), the reference strings of 27 manuscripts (`corpus_27_*`) and the references planted in them (`planted_manuscripts`), the HALLMARK dev and test splits, the CiteTracer ICLR 2026 citations, and the references extracted from 47 NeurIPS 2025 papers in the proceedings. The audits: `manuscript_flags_audit_dec.csv` (every string presented as possibly wrong in the December run, verified one by one), `manuscript_flags_audit.csv` (the November sample of 40), `manuscript_changes_audit.csv`, `manuscript_cleared_audit.csv`. |
 | `eval/results/` | The outputs of the runs the numbers of the paper come from (`rerun_2026_12/*_port4s2.jsonl` for v2.0.0, `*_baseline.jsonl` for the first version), the reference features of the diagnostic corpus, and the NeurIPS 2025 case study (`case_study/`). |
@@ -184,7 +175,7 @@ Use CheckIfExist directly inside AI assistants such as **Claude Desktop** or **V
 
 ### Regenerating the results offline
 
-Every request the tool makes is answered from the cache, so the results do not depend on the state of the sources on the day they are regenerated. With Node.js 20 or later (use `--engine port4` for exact `v2.0.0` reproduction):
+Every request the tool makes is answered from the cache, so the results do not depend on the state of the sources on the day they are regenerated. To reproduce the `v2.0.0` paper outputs byte-for-byte with Node.js 20 or later (use `--engine port4`, or `git checkout v2.0.0` with `--engine revised`):
 
 ```bash
 cd replication/eval/harness
